@@ -1,0 +1,10 @@
+domain_type: "finance"
+adapter_id: "cif.domain_adapters.finance"
+display_name: "Finance & Credit / Policy Risk"
+decision_stakes: "high"
+regulatory_context:
+  - "SR 11-7 Model Risk Management"
+  - "Equal Credit Opportunity Act (ECOA) / Fair Lending"
+  - "Explainable adverse action notice requirements"
+default_missing_data_policy: "flag_and_preserve"
+human_review_required: true

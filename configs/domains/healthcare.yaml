@@ -1,0 +1,10 @@
+domain_type: "healthcare"
+adapter_id: "cif.domain_adapters.healthcare"
+display_name: "Healthcare & Clinical Decision Science"
+decision_stakes: "critical"
+regulatory_context:
+  - "HIPAA / De-identification standards"
+  - "FDA Clinical Decision Support guidance"
+  - "IRB ethical review for interventional studies"
+default_missing_data_policy: "flag_and_preserve"
+human_review_required: true

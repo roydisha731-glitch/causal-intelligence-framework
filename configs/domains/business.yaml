@@ -1,0 +1,9 @@
+domain_type: "business"
+adapter_id: "cif.domain_adapters.business"
+display_name: "Business Operations & Strategic Interventions"
+decision_stakes: "moderate_to_high"
+regulatory_context:
+  - "GDPR / Data governance & consent"
+  - "Internal experimental governance & auditability"
+default_missing_data_policy: "flag_and_preserve"
+human_review_required: false

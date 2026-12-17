@@ -1,0 +1,9 @@
+domain_type: "education"
+adapter_id: "cif.domain_adapters.education"
+display_name: "Education & Learning Interventions"
+decision_stakes: "high"
+regulatory_context:
+  - "FERPA student privacy compliance"
+  - "Algorithmic equity and non-discrimination standards"
+default_missing_data_policy: "flag_and_preserve"
+human_review_required: true

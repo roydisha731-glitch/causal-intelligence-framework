@@ -1,0 +1,22 @@
+# Template Experiment Configuration (Phase 1 Reference — Not Executed)
+experiment_id: "exp-template-001"
+name: "Multi-Domain Causal vs Predictive Comparison Template"
+domain: "healthcare"
+status: "template_only"
+reproducibility:
+  random_seed: 42
+  missing_data_policy: "flag_and_preserve"
+pipeline_stages_required:
+  - "data_input"
+  - "preprocessing"
+  - "predictive_engine"
+  - "causal_discovery"
+  - "causal_identification"
+  - "causal_estimation"
+  - "counterfactual_engine"
+  - "explainability"
+  - "reliability"
+  - "evidence_check"
+  - "decision_engine"
+  - "monitoring"
+notes: "Configuration template only. Execution requires Phase 2+ algorithm implementations."

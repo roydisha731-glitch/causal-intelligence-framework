@@ -1,0 +1,7 @@
+# Development environment overrides for CIF
+service:
+  environment: "development"
+
+logging:
+  level: "DEBUG"
+  json_format: true

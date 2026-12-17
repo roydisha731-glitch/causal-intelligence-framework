@@ -1,0 +1,30 @@
+# Causal Intelligence Framework (CIF) - Default Reproducible Configuration
+service:
+  name: "Causal Intelligence Framework API"
+  version: "0.1.0-phase1"
+  api_version: "v1"
+  environment: "development"
+
+server:
+  host: "127.0.0.1"
+  port: 8000
+  cors_origins:
+    - "http://localhost:5173"
+    - "http://127.0.0.1:5173"
+
+logging:
+  level: "INFO"
+  json_format: true
+
+reproducibility:
+  default_random_seed: 42
+  require_provenance: true
+  allow_silent_imputation: false
+  enforce_abstention_on_insufficient_evidence: true
+
+domains:
+  enabled:
+    - "healthcare"
+    - "education"
+    - "finance"
+    - "business"
