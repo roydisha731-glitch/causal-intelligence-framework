@@ -331,6 +331,7 @@ class CIFRegistry:
         monitoring_storage_dir: Path | None = None,
         dataset_intelligence_storage_dir: Path | None = None,
         pipeline_runs_storage_dir: Path | None = None,
+        experiments_storage_dir: Path | None = None,
         max_upload_size_bytes: int = 25 * 1024 * 1024,
         allowed_upload_extensions: list[str] | None = None,
     ) -> None:
@@ -387,6 +388,15 @@ class CIFRegistry:
             self.pipeline_runs_storage_dir = (
                 default_root / "experiments" / "runs" / "pipeline_runs"
             )
+        if experiments_storage_dir is not None:
+            self.experiments_storage_dir = experiments_storage_dir
+        elif raw_storage_dir is not None:
+            self.experiments_storage_dir = raw_storage_dir.parent / "experiments"
+        else:
+            self.experiments_storage_dir = (
+                default_root / "experiments" / "runs" / "experiments"
+            )
+        self.experiments_storage_dir.mkdir(parents=True, exist_ok=True)
 
         self.ingestion_service = DataIngestionService(
             raw_storage_dir=self.raw_storage_dir,
@@ -477,7 +487,50 @@ class CIFRegistry:
             ds_id: [] for ds_id in hydrated_meta
         }
         self.preprocessing_configs: dict[str, PreprocessingConfigRecord] = {}
-        self.experiments: dict[str, ExperimentRecord] = {}
+        self.experiments: dict[str, ExperimentRecord] = self._hydrate_experiments()
+        self._hydrate_processed_datasets()
+
+    def _hydrate_experiments(self) -> dict[str, ExperimentRecord]:
+        hydrated: dict[str, ExperimentRecord] = {}
+        if not self.experiments_storage_dir.exists():
+            return hydrated
+        for fpath in sorted(self.experiments_storage_dir.glob("exp-*.json")):
+            try:
+                rec = ExperimentRecord.model_validate_json(fpath.read_text(encoding="utf-8"))
+                hydrated[rec.experiment_id] = rec
+            except Exception:
+                continue
+        return hydrated
+
+    def register_experiment(self, record: ExperimentRecord) -> ExperimentRecord:
+        self.experiments[record.experiment_id] = record
+        self.experiments_storage_dir.mkdir(parents=True, exist_ok=True)
+        out_path = self.experiments_storage_dir / f"{record.experiment_id}.json"
+        out_path.write_text(record.model_dump_json(indent=2), encoding="utf-8")
+        return record
+
+    def _hydrate_processed_datasets(self) -> None:
+        if not self.processed_storage_dir.exists():
+            return
+        import pandas as pd
+
+        for csv_path in sorted(self.processed_storage_dir.glob("proc-*.csv")):
+            proc_id = csv_path.stem
+            # Format: proc-<dataset_id>-<suffix>
+            parts = proc_id.split("-")
+            if len(parts) < 4:
+                continue
+            ds_id = "-".join(parts[1:-1])
+            if ds_id not in self.datasets:
+                continue
+            try:
+                df = pd.read_csv(csv_path, keep_default_na=True)
+                self.processed_dataframes[proc_id] = df
+                self.dataset_processed_index.setdefault(ds_id, [])
+                if proc_id not in self.dataset_processed_index[ds_id]:
+                    self.dataset_processed_index[ds_id].append(proc_id)
+            except Exception:
+                continue
 
     def get_module(self, module_id: str) -> CIFModuleInterface:
         module = self.modules.get(module_id)
@@ -548,6 +601,7 @@ def create_default_registry(
     monitoring_storage_dir: Path | None = None,
     dataset_intelligence_storage_dir: Path | None = None,
     pipeline_runs_storage_dir: Path | None = None,
+    experiments_storage_dir: Path | None = None,
     max_upload_size_bytes: int = 25 * 1024 * 1024,
     allowed_upload_extensions: list[str] | None = None,
 ) -> CIFRegistry:
@@ -568,6 +622,7 @@ def create_default_registry(
         monitoring_storage_dir=monitoring_storage_dir,
         dataset_intelligence_storage_dir=dataset_intelligence_storage_dir,
         pipeline_runs_storage_dir=pipeline_runs_storage_dir,
+        experiments_storage_dir=experiments_storage_dir,
         max_upload_size_bytes=max_upload_size_bytes,
         allowed_upload_extensions=allowed_upload_extensions,
     )

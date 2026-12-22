@@ -115,23 +115,38 @@ import type {
   WorkspaceStageMapping,
 } from '../types/cif';
 
-function resolveDefaultApiBase(): string {
-  const configured = import.meta.env.VITE_API_BASE_URL as string | undefined;
-  if (configured !== undefined && configured.trim() !== '') {
-    return configured.trim();
+export interface ApiBaseResolutionEnv {
+  configuredBase?: string;
+  mode?: string;
+  hasWindow?: boolean;
+  protocol?: string;
+  userAgent?: string;
+}
+
+export function resolveApiBaseUrl(env: ApiBaseResolutionEnv): string {
+  if (env.configuredBase !== undefined && env.configuredBase.trim() !== '') {
+    return env.configuredBase.trim().replace(/\/+$/, '');
   }
-  const isBrowserDev =
-    Boolean(import.meta.env.DEV) &&
-    import.meta.env.MODE !== 'test' &&
-    typeof window !== 'undefined' &&
-    typeof navigator !== 'undefined' &&
-    !navigator.userAgent.includes('jsdom') &&
-    window.location.protocol.startsWith('http');
-  if (isBrowserDev) {
-    // Route through Vite's /api and /health dev proxy to avoid CORS/port mismatches.
+  const isBrowserSession =
+    env.mode !== 'test' &&
+    Boolean(env.hasWindow) &&
+    !(env.userAgent ?? '').includes('jsdom') &&
+    (env.protocol ?? '').startsWith('http');
+  if (isBrowserSession) {
+    // Route through same-origin /api and /health (Vite proxy in dev, reverse proxy/Nginx in production).
     return '';
   }
   return 'http://127.0.0.1:8000';
+}
+
+function resolveDefaultApiBase(): string {
+  return resolveApiBaseUrl({
+    configuredBase: import.meta.env.VITE_API_BASE_URL as string | undefined,
+    mode: import.meta.env.MODE,
+    hasWindow: typeof window !== 'undefined',
+    protocol: typeof window !== 'undefined' ? window.location.protocol : undefined,
+    userAgent: typeof navigator !== 'undefined' ? navigator.userAgent : undefined,
+  });
 }
 
 const DEFAULT_API_BASE = resolveDefaultApiBase();

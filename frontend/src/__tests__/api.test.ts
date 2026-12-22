@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { CIFApiClient, CIFApiError, formatApiError } from '../services/api';
+import { CIFApiClient, CIFApiError, formatApiError, resolveApiBaseUrl } from '../services/api';
 
 describe('CIFApiClient frontend/backend connectivity', () => {
   afterEach(() => {
@@ -454,5 +454,37 @@ describe('CIFApiClient frontend/backend connectivity', () => {
       'Fallback'
     );
     expect(formatApiError(pydanticErr, 'Fallback')).toContain('alpha: Input should be less than 0.5');
+  });
+
+  it('resolves same-origin relative API base in production browser sessions when VITE_API_BASE_URL is unset', () => {
+    expect(
+      resolveApiBaseUrl({
+        configuredBase: undefined,
+        mode: 'production',
+        hasWindow: true,
+        protocol: 'https:',
+        userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)',
+      })
+    ).toBe('');
+
+    expect(
+      resolveApiBaseUrl({
+        configuredBase: 'https://api.cif.example.org/',
+        mode: 'production',
+        hasWindow: true,
+        protocol: 'https:',
+        userAgent: 'Mozilla/5.0',
+      })
+    ).toBe('https://api.cif.example.org');
+
+    expect(
+      resolveApiBaseUrl({
+        configuredBase: undefined,
+        mode: 'test',
+        hasWindow: true,
+        protocol: 'http:',
+        userAgent: 'Mozilla/5.0 jsdom/25.0.0',
+      })
+    ).toBe('http://127.0.0.1:8000');
   });
 });

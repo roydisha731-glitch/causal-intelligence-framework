@@ -47,7 +47,7 @@ def register_experiment(
         notes=payload.notes,
         results_available=False,
     )
-    registry.experiments[experiment_id] = record
+    registry.register_experiment(record)
     return record
 
 

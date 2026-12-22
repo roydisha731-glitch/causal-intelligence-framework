@@ -1,0 +1,61 @@
+# ==============================================================================
+# Causal Intelligence Framework (CIF) — Production Docker Compose Stack
+# Usage:
+#   cp .env.example .env   # customize CIF_CORS_ORIGINS and optional auth/rate-limit settings
+#   docker compose -f docker-compose.prod.yml up --build -d
+# ==============================================================================
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      CIF_ENVIRONMENT: ${CIF_ENVIRONMENT:-production}
+      CIF_HOST: 0.0.0.0
+      CIF_PORT: 8000
+      CIF_DATA_ROOT: /var/lib/cif
+      CIF_LOG_LEVEL: ${CIF_LOG_LEVEL:-INFO}
+      CIF_JSON_LOGGING: ${CIF_JSON_LOGGING:-true}
+      CIF_ENABLE_API_DOCS: ${CIF_ENABLE_API_DOCS:-false}
+      CIF_CORS_ORIGINS: ${CIF_CORS_ORIGINS:-["http://localhost:8080","http://127.0.0.1:8080"]}
+      CIF_MAX_UPLOAD_SIZE_MB: ${CIF_MAX_UPLOAD_SIZE_MB:-25}
+      CIF_RATE_LIMIT_PER_MINUTE: ${CIF_RATE_LIMIT_PER_MINUTE:-120}
+      CIF_AUTH_ENABLED: ${CIF_AUTH_ENABLED:-false}
+      CIF_API_ACCESS_TOKEN: ${CIF_API_ACCESS_TOKEN:-}
+    volumes:
+      - cif_data:/var/lib/cif
+    expose:
+      - "8000"
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready', timeout=3)",
+        ]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_API_BASE_URL: ${VITE_API_BASE_URL:-}
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "${CIF_FRONTEND_PORT:-8080}:80"
+
+volumes:
+  cif_data:
+    driver: local

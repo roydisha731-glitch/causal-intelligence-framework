@@ -7,7 +7,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
 
 from cif.api.v1.deps import get_registry
-from cif.core.exceptions import ResourceNotFoundError
+from cif.core.exceptions import FileSizeLimitError, ResourceNotFoundError
 from cif.core.logging import get_logger
 from cif.core.registry import CIFRegistry
 from cif.preprocessing import compute_config_hash
@@ -68,8 +68,24 @@ async def upload_dataset(
     dataset_id: str | None = Form(default=None),
     registry: CIFRegistry = Depends(get_registry),
 ) -> DatasetUploadResponse:
-    content = await file.read()
     filename = file.filename or "uploaded_dataset"
+    max_bytes = registry.ingestion_service.max_upload_size_bytes
+    chunks: list[bytes] = []
+    total_read = 0
+    chunk_size = 1024 * 1024
+    while True:
+        chunk = await file.read(chunk_size)
+        if not chunk:
+            break
+        total_read += len(chunk)
+        if total_read > max_bytes:
+            raise FileSizeLimitError(
+                f"Uploaded file '{filename}' exceeds maximum allowed size of {max_bytes} bytes.",
+                size_bytes=total_read,
+                max_size_bytes=max_bytes,
+            )
+        chunks.append(chunk)
+    content = b"".join(chunks)
     parsed_confounders = (
         [c.strip() for c in confounder_columns.split(",") if c.strip()]
         if confounder_columns
