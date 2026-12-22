@@ -46,7 +46,7 @@ export function DomainsPage({ domains, selectedDomain, onSelectDomain }: Domains
               onKeyDown={(e) => e.key === 'Enter' && onSelectDomain(adapter.domain_type)}
             >
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <Icon size={20} color="#38bdf8" />
+                <Icon size={20} color="var(--brand-burgundy)" />
                 <StatusBadge status={adapter.implementation_status} />
               </div>
               <h3 style={{ marginTop: '0.85rem' }}>{adapter.display_name}</h3>
@@ -54,7 +54,7 @@ export function DomainsPage({ domains, selectedDomain, onSelectDomain }: Domains
                 {adapter.adapter_id}
               </div>
               <div style={{ marginTop: '0.75rem' }}>
-                <span className="cif-badge cif-badge-blue">Stakes: {adapter.decision_stakes}</span>
+                <span className="cif-badge cif-badge-burgundy">Stakes: {adapter.decision_stakes}</span>
               </div>
             </div>
           );
@@ -102,8 +102,9 @@ export function DomainsPage({ domains, selectedDomain, onSelectDomain }: Domains
           <div className="cif-card">
             <h3>Default Causal Assumptions ({active.default_assumptions.length})</h3>
             <p style={{ color: 'var(--text-secondary)', fontSize: '0.85rem', marginTop: 0 }}>
-              Every domain adapter seeds explicit, auditable assumptions into Stage 4–6 causal
-              workflows. Assumptions are never hidden or treated as automatically satisfied.
+              Every domain adapter seeds explicit, auditable assumptions into causal discovery and
+              identification workflows. Assumptions are never hidden or treated as automatically
+              satisfied.
             </p>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.8rem', marginTop: '0.75rem' }}>
               {active.default_assumptions.map((assumption) => (
@@ -113,7 +114,7 @@ export function DomainsPage({ domains, selectedDomain, onSelectDomain }: Domains
                     border: '1px solid var(--border-subtle)',
                     borderRadius: '10px',
                     padding: '0.85rem',
-                    background: 'rgba(6, 13, 28, 0.55)',
+                    background: 'var(--bg-elevated)',
                   }}
                 >
                   <div style={{ display: 'flex', justifyContent: 'space-between', gap: '0.5rem' }}>

@@ -55,7 +55,15 @@ class CIFSettings(BaseSettings):
     enabled_domains: list[str] = Field(
         default_factory=lambda: ["healthcare", "education", "finance", "business"]
     )
+    max_upload_size_mb: int = Field(default=25, ge=1, le=500)
+    allowed_upload_extensions: list[str] = Field(
+        default_factory=lambda: [".csv", ".xlsx", ".json"]
+    )
     repo_root: Path = Field(default_factory=_find_repo_root)
+
+    @property
+    def max_upload_size_bytes(self) -> int:
+        return self.max_upload_size_mb * 1024 * 1024
 
     @classmethod
     def from_yaml_and_env(cls, config_file: Path | None = None) -> CIFSettings:
@@ -68,6 +76,7 @@ class CIFSettings(BaseSettings):
         logging_cfg = raw.get("logging", {})
         repro = raw.get("reproducibility", {})
         domains = raw.get("domains", {})
+        ingestion = raw.get("ingestion", {})
 
         init_kwargs: dict[str, Any] = {"repo_root": root}
         if "name" in service:
@@ -98,6 +107,10 @@ class CIFSettings(BaseSettings):
             )
         if "enabled" in domains:
             init_kwargs["enabled_domains"] = domains["enabled"]
+        if "max_upload_size_mb" in ingestion:
+            init_kwargs["max_upload_size_mb"] = int(ingestion["max_upload_size_mb"])
+        if "allowed_extensions" in ingestion:
+            init_kwargs["allowed_upload_extensions"] = list(ingestion["allowed_extensions"])
 
         return cls(**init_kwargs)
 

@@ -170,13 +170,14 @@ export function ExperimentsPage({
           <h3>Empirical Diagnostic Visualization Slot (Plotly)</h3>
           <p style={{ color: 'var(--text-secondary)', fontSize: '0.84rem', marginTop: 0 }}>
             Dedicated scientific plotting canvas for propensity overlap, sensitivity bounds, and
-            calibration diagnostics. Intentionally empty in Phase 1 — zero fabricated series.
+            calibration diagnostics. Remains empty until real analyses are executed — zero
+            fabricated series.
           </p>
           <PlotlyDiagnosticFrame
             title="Positivity Overlap & Sensitivity Diagnostics"
             xLabel="Propensity Score / Sensitivity Gamma"
             yLabel="Empirical Density / Estimated Effect"
-            emptyNotice="No executed experiments in Phase 1 — empirical diagnostic curves will populate in Phases 2–5."
+            emptyNotice="Run causal estimation, reliability, or evidence analyses to populate diagnostic series."
           />
         </div>
       </div>
@@ -186,7 +187,7 @@ export function ExperimentsPage({
         {experiments.length === 0 ? (
           <p style={{ color: 'var(--text-muted)', fontSize: '0.88rem', marginBottom: 0 }}>
             No experiment configurations registered yet. Register a configuration above to store a
-            reproducible manifest in the Phase 1 backend registry.
+            reproducible manifest in the CIF registry.
           </p>
         ) : (
           <div className="cif-table-wrap">
@@ -217,7 +218,7 @@ export function ExperimentsPage({
                       <StatusBadge status={exp.status} />
                     </td>
                     <td className="cif-mono">
-                      {exp.results_available ? 'Available' : 'None (Phase 2+)'}
+                      {exp.results_available ? 'Available' : 'Not Executed Yet'}
                     </td>
                   </tr>
                 ))}

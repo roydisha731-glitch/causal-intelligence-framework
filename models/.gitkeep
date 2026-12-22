@@ -1,0 +1,1 @@
+# Keep directory tracked in version control. Trained model artifacts are ignored by Git.

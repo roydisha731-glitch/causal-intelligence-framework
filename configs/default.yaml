@@ -28,3 +28,10 @@ domains:
     - "education"
     - "finance"
     - "business"
+
+ingestion:
+  max_upload_size_mb: 25
+  allowed_extensions:
+    - ".csv"
+    - ".xlsx"
+    - ".json"

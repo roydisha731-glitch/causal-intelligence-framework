@@ -9,19 +9,24 @@ def test_pipeline_stages_sequence_parallel_branches_and_feedback_loop(client: Te
     resp = client.get("/api/v1/pipeline/stages")
     assert resp.status_code == 200
     stages = resp.json()
-    assert len(stages) == 15
-    assert [s["stage_number"] for s in stages] == list(range(1, 16))
+    assert len(stages) == 6
+    assert [s["stage_number"] for s in stages] == [1, 2, 3, 4, 5, 6]
 
     by_num = {s["stage_number"]: s for s in stages}
-    # Stage 2 forks to Stage 3 (Predictive) and Stage 4 (Causal Discovery)
-    assert by_num[2]["downstream_stages"] == [3, 4]
-    # Stage 12 routes to Stage 13 (Abstain) and Stage 14 (Explainable Recommendations)
-    assert by_num[12]["downstream_stages"] == [13, 14]
-    # Stage 15 preserves feedback loop back to Stage 2
-    assert by_num[15]["feedback_targets"] == [2]
-    assert 15 in by_num[2]["upstream_stages"]
-    # Honest Phase 1 status: no algorithms falsely marked implemented
-    assert all(s["algorithmic_capabilities_implemented"] is False for s in stages)
+    # Stage 1 forks to parallel Stage 2 (Predictive) and Stage 3 (Causal Discovery)
+    assert by_num[1]["downstream_stages"] == [2, 3]
+    # Stage 3 -> Stage 4 -> Stage 5 -> Stage 6 causal backbone
+    assert by_num[3]["downstream_stages"] == [4]
+    assert by_num[4]["downstream_stages"] == [5]
+    assert by_num[5]["downstream_stages"] == [6]
+    # Stage 6 preserves controlled feedback loop back to Stage 1
+    assert by_num[6]["feedback_targets"] == [1]
+    assert 6 in by_num[1]["upstream_stages"]
+    # All 15 legacy stages are mapped cleanly without gaps or duplicates
+    mapped_legacy = sorted(n for s in stages for n in s["legacy_stage_numbers"])
+    assert mapped_legacy == list(range(1, 16))
+    for stage_num in range(1, 7):
+        assert by_num[stage_num]["algorithmic_capabilities_implemented"] is True
 
 
 def test_all_12_backend_modules_registered(client: TestClient) -> None:

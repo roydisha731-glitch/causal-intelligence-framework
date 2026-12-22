@@ -2,5 +2,6 @@
 
 from cif.reliability.interface import ReliabilityInterface
 from cif.reliability.placeholder import PlaceholderReliability
+from cif.reliability.service import ReliabilityService
 
-__all__ = ["PlaceholderReliability", "ReliabilityInterface"]
+__all__ = ["PlaceholderReliability", "ReliabilityInterface", "ReliabilityService"]

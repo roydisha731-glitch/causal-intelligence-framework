@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 interface PlotlyDiagnosticFrameProps {
   title: string;
@@ -9,7 +9,6 @@ interface PlotlyDiagnosticFrameProps {
 
 /**
  * Renders an authentic Plotly.js scientific coordinate frame with zero fabricated data points.
- * In Phases 2-5, empirical overlap, calibration, and sensitivity series bind directly here.
  */
 export function PlotlyDiagnosticFrame({
   title,
@@ -17,15 +16,16 @@ export function PlotlyDiagnosticFrame({
   yLabel,
   emptyNotice,
 }: PlotlyDiagnosticFrameProps) {
-  const containerRef = useRef<HTMLDivElement | null>(null);
+  const plotRef = useRef<HTMLDivElement | null>(null);
+  const [plotReady, setPlotReady] = useState(false);
 
   useEffect(() => {
     let active = true;
-    const node = containerRef.current;
+    const node = plotRef.current;
     if (!node) return;
 
-    // Avoid WebGL/canvas DOM errors inside lightweight jsdom test runs
     if (typeof window !== 'undefined' && navigator.userAgent.includes('jsdom')) {
+      setPlotReady(false);
       return;
     }
 
@@ -33,25 +33,38 @@ export function PlotlyDiagnosticFrame({
       .then((mod) => {
         if (!active || !node) return;
         const Plotly = mod.default;
-        Plotly.newPlot(
+        return Plotly.newPlot(
           node,
           [],
           {
-            title: { text: title, font: { color: '#eaf2ff', size: 14 } },
-            paper_bgcolor: 'rgba(6, 13, 28, 0)',
-            plot_bgcolor: 'rgba(11, 21, 42, 0.75)',
-            font: { color: '#9fb4d4', family: 'Inter, sans-serif' },
-            margin: { l: 55, r: 24, t: 44, b: 48 },
+            autosize: true,
+            title: {
+              text: title,
+              font: { color: '#1F0E10', size: 14, family: 'Newsreader, Georgia, serif' },
+              x: 0.02,
+              xanchor: 'left',
+            },
+            paper_bgcolor: 'rgba(255, 253, 250, 0)',
+            plot_bgcolor: '#FFFDFA',
+            font: {
+              color: '#4E383B',
+              family: 'IBM Plex Sans, -apple-system, BlinkMacSystemFont, sans-serif',
+            },
+            margin: { l: 55, r: 24, t: 48, b: 52 },
             xaxis: {
               title: xLabel,
-              gridcolor: 'rgba(96, 165, 250, 0.14)',
-              zerolinecolor: 'rgba(96, 165, 250, 0.25)',
+              automargin: true,
+              gridcolor: 'rgba(89, 23, 27, 0.08)',
+              zerolinecolor: 'rgba(89, 23, 27, 0.25)',
+              tickfont: { family: 'IBM Plex Mono, monospace', size: 10 },
               range: [0, 1],
             },
             yaxis: {
               title: yLabel,
-              gridcolor: 'rgba(96, 165, 250, 0.14)',
-              zerolinecolor: 'rgba(96, 165, 250, 0.25)',
+              automargin: true,
+              gridcolor: 'rgba(89, 23, 27, 0.08)',
+              zerolinecolor: 'rgba(89, 23, 27, 0.25)',
+              tickfont: { family: 'IBM Plex Mono, monospace', size: 10 },
               range: [0, 1],
             },
             annotations: [
@@ -62,15 +75,17 @@ export function PlotlyDiagnosticFrame({
                 x: 0.5,
                 y: 0.5,
                 showarrow: false,
-                font: { color: '#9fb4d4', size: 12 },
+                font: { color: '#786063', size: 11.5, family: 'IBM Plex Mono, monospace' },
               },
             ],
           },
           { displayModeBar: false, responsive: true }
-        );
+        ).then(() => {
+          if (active) setPlotReady(true);
+        });
       })
       .catch(() => {
-        // Fallback notice already rendered cleanly in DOM below if Plotly fails to load
+        if (active) setPlotReady(false);
       });
 
     return () => {
@@ -84,27 +99,39 @@ export function PlotlyDiagnosticFrame({
   }, [title, xLabel, yLabel, emptyNotice]);
 
   return (
-    <div style={{ width: '100%' }}>
-      <div
-        ref={containerRef}
-        aria-label={title}
-        style={{
-          width: '100%',
-          height: '260px',
-          borderRadius: '10px',
-          border: '1px dashed rgba(96, 165, 250, 0.28)',
-          background: 'rgba(6, 13, 28, 0.55)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          color: '#9fb4d4',
-          fontSize: '0.85rem',
-          padding: '1rem',
-          textAlign: 'center',
-        }}
-      >
-        <span>{emptyNotice}</span>
-      </div>
+    <div
+      aria-label={title}
+      style={{
+        position: 'relative',
+        width: '100%',
+        minWidth: 0,
+        height: '260px',
+        borderRadius: '6px',
+        border: '1px dashed rgba(89, 23, 27, 0.28)',
+        background: 'var(--bg-surface)',
+        overflow: 'hidden',
+      }}
+    >
+      <div ref={plotRef} style={{ width: '100%', height: '100%', display: 'block' }} />
+      {!plotReady && (
+        <div
+          style={{
+            position: 'absolute',
+            inset: 0,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            color: 'var(--text-secondary)',
+            fontSize: '0.82rem',
+            fontFamily: 'var(--font-mono)',
+            padding: '1rem',
+            textAlign: 'center',
+            pointerEvents: 'none',
+          }}
+        >
+          <span>{emptyNotice}</span>
+        </div>
+      )}
     </div>
   );
 }

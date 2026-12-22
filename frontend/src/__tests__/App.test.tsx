@@ -1,7 +1,11 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import App from '../App';
+import App, {
+  WELCOME_REPLAY_EVENT,
+  WELCOME_SESSION_KEY,
+  shouldShowWelcomeInitially,
+} from '../App';
 import type {
   BackendModuleDescriptor,
   DomainAdapterSummary,
@@ -12,15 +16,16 @@ import type {
 const mockHealth: HealthResponse = {
   status: 'ok',
   service: 'Causal Intelligence Framework API',
-  version: '0.1.0-phase1',
+  version: '0.1.0',
   api_version: 'v1',
   environment: 'test',
-  phase: 'Phase 1 - Research Foundation',
-  timestamp: '2026-12-17T06:00:00Z',
-  pipeline_stages_registered: 15,
+  phase: '6-Stage Operational Causal Intelligence Platform',
+  timestamp: '2026-12-19T12:00:00Z',
+  pipeline_stages_registered: 6,
+  legacy_stages_mapped: 15,
   backend_modules_registered: 12,
   domains_registered: ['healthcare', 'education', 'finance', 'business'],
-  algorithms_implemented_count: 0,
+  algorithms_implemented_count: 75,
 };
 
 const mockStages: PipelineStageDescriptor[] = [
@@ -30,9 +35,9 @@ const mockStages: PipelineStageDescriptor[] = [
     name: 'Multi-Source Data Input',
     backend_module: 'data_input',
     branch: 'input_preprocessing',
-    status: 'interface_only',
-    algorithmic_capabilities_implemented: false,
-    description: 'Stage 1 description',
+    status: 'implemented',
+    algorithmic_capabilities_implemented: true,
+    description: 'Ingests multi-source datasets with SHA-256 provenance.',
     inputs: ['External Data Sources'],
     outputs: ['DatasetMetadata'],
     upstream_stages: [],
@@ -44,17 +49,17 @@ const mockStages: PipelineStageDescriptor[] = [
     stage_number: 13,
     stage_id: 'abstain_request_evidence',
     name: 'Abstain / Request More Evidence',
-    backend_module: 'decision_engine',
+    backend_module: 'abstention',
     branch: 'decision_output',
-    status: 'interface_only',
-    algorithmic_capabilities_implemented: false,
-    description: 'Insufficient evidence pathway',
-    inputs: ['DecisionPathway == abstain_request_evidence'],
-    outputs: ['DecisionRecommendation'],
+    status: 'implemented',
+    algorithmic_capabilities_implemented: true,
+    description: 'Mandatory abstention safety gate.',
+    inputs: ['DecisionResultRecord'],
+    outputs: ['AbstentionResultRecord'],
     upstream_stages: [12],
     downstream_stages: [15],
     feedback_targets: [],
-    planned_phase: 'Phase 4',
+    planned_phase: 'Phase 10',
   },
   {
     stage_number: 15,
@@ -62,15 +67,15 @@ const mockStages: PipelineStageDescriptor[] = [
     name: 'Human Feedback and Monitoring',
     backend_module: 'monitoring',
     branch: 'feedback_monitoring',
-    status: 'interface_only',
-    algorithmic_capabilities_implemented: false,
-    description: 'Feedback loop back to Stage 2',
-    inputs: ['DecisionRecommendation'],
-    outputs: ['Feedback Signals -> Stage 2'],
+    status: 'implemented',
+    algorithmic_capabilities_implemented: true,
+    description: 'Human review, drift monitoring, and reassessment trigger.',
+    inputs: ['RecommendationResultRecord'],
+    outputs: ['Stage2FeedbackSignal'],
     upstream_stages: [13, 14],
     downstream_stages: [],
     feedback_targets: [2],
-    planned_phase: 'Phase 5',
+    planned_phase: 'Phase 10',
   },
 ];
 
@@ -79,9 +84,9 @@ const mockModules: BackendModuleDescriptor[] = [
     module_id: 'causal_estimation',
     display_name: 'Causal Effect Estimation',
     stage_numbers: [7],
-    implementation_status: 'interface_only',
-    algorithmic_capabilities_implemented: false,
-    planned_phase: 'Phase 3',
+    implementation_status: 'implemented',
+    algorithmic_capabilities_implemented: true,
+    planned_phase: 'Phase 5',
   },
 ];
 
@@ -104,7 +109,7 @@ const mockDomains: DomainAdapterSummary[] = [
       },
     ],
     prohibited_interventions: ['age', 'race'],
-    implementation_status: 'scaffolded',
+    implementation_status: 'implemented',
   },
   {
     domain_type: 'education',
@@ -116,7 +121,7 @@ const mockDomains: DomainAdapterSummary[] = [
     domain_constraints: ['Classroom clustering'],
     default_assumptions: [],
     prohibited_interventions: ['student_race'],
-    implementation_status: 'scaffolded',
+    implementation_status: 'implemented',
   },
 ];
 
@@ -138,60 +143,340 @@ function createMockFetch() {
     if (url.endsWith('/api/v1/contracts/schemas')) {
       return jsonResponse({ count: 6, contracts: [] });
     }
-    return jsonResponse({ error_code: 'NOT_FOUND', message: 'Not found' }, 404);
+    return jsonResponse([], 200);
   });
 }
 
-describe('CIF Research Workbench App', () => {
+describe('CIF Unified Platform App', () => {
   beforeEach(() => {
+    window.sessionStorage.clear();
     vi.stubGlobal('fetch', createMockFetch());
   });
 
   afterEach(() => {
+    window.history.replaceState({}, '', '/');
+    vi.restoreAllMocks();
     vi.unstubAllGlobals();
   });
 
-  it('renders the main dashboard with live backend status and honest Phase 1 notices', async () => {
-    render(<App />);
-
-    expect(screen.getByText('Causal Intelligence Framework')).toBeInTheDocument();
-    expect(screen.getByText('Research Workbench Dashboard')).toBeInTheDocument();
-
-    await waitFor(() => {
-      expect(screen.getAllByText('Backend Online').length).toBeGreaterThan(0);
-    });
-
-    expect(screen.getByText(/Phase 1 Scientific Integrity Notice/i)).toBeInTheDocument();
-    expect(screen.getByText(/0 algorithms implemented/i)).toBeInTheDocument();
-  });
-
-  it('navigates across all seven CIF workbench pages cleanly', async () => {
+  it('shows the cinematic welcome pop-up on first entry, transitions cleanly via Skip, and renders the full-screen Observatory hero followed immediately and exclusively by the 8 capability workspaces in exact order', async () => {
     const user = userEvent.setup();
     render(<App />);
 
+    // First-entry welcome pop-up appears with Skip button
+    expect(screen.getByRole('dialog', { name: /Causal Intelligence Framework Welcome/i })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /Skip welcome animation/i }));
+
+    expect(
+      screen.queryByRole('dialog', { name: /Causal Intelligence Framework Welcome/i })
+    ).not.toBeInTheDocument();
+
     await waitFor(() => {
       expect(screen.getAllByText('Backend Online').length).toBeGreaterThan(0);
     });
 
-    await user.click(screen.getByRole('button', { name: 'Project Overview' }));
+    // 1. Full-screen burgundy hero
+    const welcome = screen.getByRole('region', { name: /Causal Intelligence Framework Welcome/i });
+    expect(screen.getByRole('heading', { name: 'Causal Intelligence Framework' })).toBeInTheDocument();
+    expect(
+      screen.getByText(/Beyond prediction\. Towards understanding causes, interventions and reliable decisions\./i)
+    ).toBeInTheDocument();
+    expect(within(welcome).getByRole('button', { name: 'Upload a Dataset' })).toBeInTheDocument();
+
+    // 2. Eight Workspaces immediately below the hero in exact required order
+    const workspacesRegion = screen.getByRole('region', { name: /CIF Capability Workspaces/i });
+    expect(welcome.nextElementSibling).toBe(workspacesRegion);
+
+    const expectedWorkspaceOrder = [
+      'Data Intelligence',
+      'Predictive and Causal Intelligence',
+      'Causal Discovery and Identification',
+      'Effect Estimation and Counterfactual Analysis',
+      'Explainability and Reliability',
+      'Evidence and Robustness',
+      'Decision Intelligence and Recommendations',
+      'Monitoring and Human Feedback',
+    ];
+    const workspaceHeadings = within(workspacesRegion)
+      .getAllByRole('heading', { level: 4 })
+      .map((h) => h.textContent);
+    expect(workspaceHeadings).toEqual(expectedWorkspaceOrder);
+
+    // 3. No unrelated sections appear on the dashboard
+    expect(screen.queryByText(/Getting Started/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Instrument Access/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: /My Work/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: /Recent Activity/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: /Saved Results/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: /Continue Working/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: /Next Steps/i })).not.toBeInTheDocument();
+    expect(screen.queryByText(/EPISTEMIC PROTOCOL/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Core Intelligence Workspaces/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Live Intelligence Overview/i)).not.toBeInTheDocument();
+  });
+
+  it('displays real artifact counts on workspace cards without mock data and opens each workspace module directly on click', async () => {
+    const fetchWithDataset = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      const jsonResponse = (body: unknown, status = 200) =>
+        new Response(JSON.stringify(body), {
+          status,
+          headers: { 'Content-Type': 'application/json' },
+        });
+
+      if (url.endsWith('/api/v1/health')) return jsonResponse(mockHealth);
+      if (url.endsWith('/api/v1/pipeline/stages')) return jsonResponse(mockStages);
+      if (url.endsWith('/api/v1/pipeline/modules')) return jsonResponse(mockModules);
+      if (url.endsWith('/api/v1/domains')) return jsonResponse(mockDomains);
+      if (url.endsWith('/api/v1/datasets')) {
+        return jsonResponse([
+          {
+            dataset_id: 'ds-real-01',
+            name: 'Clinical Cohort Alpha',
+            version: '1.0.0',
+            description: 'Synthetic cohort',
+            domain: {
+              domain_type: 'healthcare',
+              adapter_id: 'cif.domain_adapters.healthcare',
+              decision_stakes: 'critical',
+            },
+            source_uri: 'file://cohort.csv',
+            record_count: 420,
+            features: [],
+            missing_data_policy: 'flag_and_preserve',
+            provenance: { source_id: 'ds-real-01', created_at: '2026-12-19T12:00:00Z', software_version: '0.1.0' },
+          },
+        ]);
+      }
+      return jsonResponse([], 200);
+    });
+    vi.stubGlobal('fetch', fetchWithDataset);
+
+    const user = userEvent.setup();
+    render(<App initialSkipWelcome />);
+
+    const workspacesRegion = screen.getByRole('region', { name: /CIF Capability Workspaces/i });
+    await waitFor(() => {
+      expect(within(workspacesRegion).getByText('1 dataset')).toBeInTheDocument();
+    });
+
+    // Clicking a workspace card opens its existing functional module
+    await user.click(within(workspacesRegion).getByRole('button', { name: /Causal Discovery and Identification/i }));
+    expect(screen.getByText('Causal Knowledge & Discovery Workspace')).toBeInTheDocument();
+  });
+
+  it('supports compact slide-over navigation menu and navigates cleanly across all 8 capabilities and secondary governance views without replaying welcome', async () => {
+    const user = userEvent.setup();
+    render(<App initialSkipWelcome />);
+
+    await waitFor(() => {
+      expect(screen.getAllByText('Backend Online').length).toBeGreaterThan(0);
+    });
+
+    const openNavAndClick = async (label: string) => {
+      const openBtn = screen.getByRole('button', { name: 'Open navigation menu' });
+      await user.click(openBtn);
+      const nav = screen.getByRole('complementary', { name: 'Primary Navigation' });
+      await user.click(within(nav).getByRole('button', { name: label }));
+    };
+
+    // 1. Data Intelligence
+    await openNavAndClick('Data Intelligence');
+    expect(screen.getByText('Upload Dataset (CSV / Excel / JSON)')).toBeInTheDocument();
+
+    // 2. Predictive & Causal Intelligence
+    await openNavAndClick('Predictive & Causal Intelligence');
+    expect(screen.getByRole('heading', { name: /Predictive & Causal Intelligence/i })).toBeInTheDocument();
+
+    // 3. Causal Discovery & Identification (both integrated tabs)
+    await openNavAndClick('Causal Discovery & Identification');
+    expect(screen.getByText('Causal Knowledge & Discovery Workspace')).toBeInTheDocument();
+    await user.click(screen.getByRole('tab', { name: /Causal Identification/i }));
+    expect(screen.getByText('Causal Identification Workspace')).toBeInTheDocument();
+
+    // 4. Effect Estimation & Counterfactuals (both integrated tabs)
+    await openNavAndClick('Effect Estimation & Counterfactuals');
+    expect(screen.getByText('Causal Effect Estimation Workspace')).toBeInTheDocument();
+    await user.click(screen.getByRole('tab', { name: /SCM, Interventions & Counterfactuals/i }));
+    expect(screen.getByText('Counterfactual & Intervention Workspace')).toBeInTheDocument();
+
+    // 5. Explainability & Reliability (both integrated tabs)
+    await openNavAndClick('Explainability & Reliability');
+    expect(screen.getByText('Explainability Engine')).toBeInTheDocument();
+    await user.click(screen.getByRole('tab', { name: /Reliability, Calibration & Shift/i }));
+    expect(screen.getByText('Reliability & Uncertainty Evaluation')).toBeInTheDocument();
+
+    // 6. Evidence & Robustness
+    await openNavAndClick('Evidence & Robustness');
+    expect(screen.getByRole('heading', { name: 'Evidence & Robustness' })).toBeInTheDocument();
+
+    // 7. Decision Intelligence & Recommendations (all 3 integrated tabs: Decision, Abstention, Recommendations)
+    await openNavAndClick('Decision Intelligence & Recommendations');
+    expect(screen.getByText('Decision Intelligence & Option Evaluation')).toBeInTheDocument();
+    await user.click(screen.getByRole('tab', { name: /Abstention & Evidence Gates/i }));
+    expect(screen.getByText('Abstention & Evidence Sufficiency Gates')).toBeInTheDocument();
+    await user.click(screen.getByRole('tab', { name: /Explainable Recommendations/i }));
+    expect(screen.getByText('Explainable Decision Recommendations')).toBeInTheDocument();
+
+    // 8. Monitoring & Human Feedback
+    await openNavAndClick('Monitoring & Human Feedback');
+    expect(screen.getByRole('heading', { name: 'Monitoring & Human Feedback' })).toBeInTheDocument();
+
+    // Secondary Research & Governance views (expandable drawer inside compact menu)
+    await user.click(screen.getByRole('button', { name: 'Open navigation menu' }));
+    const navDrawer = screen.getByRole('complementary', { name: 'Primary Navigation' });
+    await user.click(within(navDrawer).getByRole('button', { name: /Research & Governance/i }));
+    await user.click(within(navDrawer).getByRole('button', { name: 'Platform Overview' }));
     expect(
       screen.getByText(/Beyond Predictive Analytics: A Causal Intelligence Framework/i)
     ).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: 'Dataset Management' }));
-    expect(screen.getByText('Validate & Register Dataset Schema')).toBeInTheDocument();
-
-    await user.click(screen.getByRole('button', { name: 'Domain Selection' }));
-    expect(screen.getByText('Multi-Domain Adapter Selection')).toBeInTheDocument();
+    await openNavAndClick('Domain Governance');
     expect(screen.getByText('Education & Learning Interventions')).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: 'Pipeline Architecture' }));
-    expect(screen.getByText('15-Stage CIF Pipeline Architecture')).toBeInTheDocument();
-
-    await user.click(screen.getByRole('button', { name: 'Experiment Management' }));
+    await openNavAndClick('Experiment Provenance');
     expect(screen.getByText('Register Reproducible Experiment Configuration')).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: 'System Status' }));
-    expect(screen.getByText('System Status & API Diagnostics')).toBeInTheDocument();
+    await openNavAndClick('Technical Architecture');
+    expect(screen.getByText('6-Stage CIF Operational Pipeline Architecture')).toBeInTheDocument();
+
+    await openNavAndClick('System Diagnostics');
+    expect(screen.getByRole('heading', { name: 'System Diagnostics' })).toBeInTheDocument();
+
+    // Welcome splash never replays during navigation
+    expect(
+      screen.queryByRole('dialog', { name: /Causal Intelligence Framework Welcome/i })
+    ).not.toBeInTheDocument();
+  }, 18000);
+
+  it('shows the welcome splash on full browser reload even when sessionStorage already recorded cif_welcome_seen', async () => {
+    window.sessionStorage.setItem(WELCOME_SESSION_KEY, '1');
+    vi.spyOn(window.performance, 'getEntriesByType').mockReturnValue([
+      { type: 'reload' } as PerformanceNavigationTiming,
+    ]);
+
+    expect(shouldShowWelcomeInitially()).toBe(true);
+    render(<App />);
+    expect(screen.getByRole('dialog', { name: /Causal Intelligence Framework Welcome/i })).toBeInTheDocument();
+
+    await waitFor(() => {
+      expect(screen.getAllByText('Backend Online').length).toBeGreaterThan(0);
+    });
+  });
+
+  it('supports URL query overrides (?welcome=1 and ?skipWelcome=1) and reliable replay via topbar button and programmatic hooks', async () => {
+    const user = userEvent.setup();
+
+    // ?welcome=1 overrides stale sessionStorage
+    window.sessionStorage.setItem(WELCOME_SESSION_KEY, '1');
+    window.history.replaceState({}, '', '/?welcome=1');
+    expect(shouldShowWelcomeInitially()).toBe(true);
+
+    // ?skipWelcome=1 skips even with empty sessionStorage
+    window.sessionStorage.clear();
+    window.history.replaceState({}, '', '/?skipWelcome=1');
+    expect(shouldShowWelcomeInitially()).toBe(false);
+
+    window.history.replaceState({}, '', '/');
+    render(<App initialSkipWelcome />);
+
+    expect(
+      screen.queryByRole('dialog', { name: /Causal Intelligence Framework Welcome/i })
+    ).not.toBeInTheDocument();
+
+    // 1. Replay via topbar "Replay Intro" button
+    await user.click(screen.getByRole('button', { name: /Replay welcome animation/i }));
+    expect(screen.getByRole('dialog', { name: /Causal Intelligence Framework Welcome/i })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /Skip welcome animation/i }));
+    expect(
+      screen.queryByRole('dialog', { name: /Causal Intelligence Framework Welcome/i })
+    ).not.toBeInTheDocument();
+
+    // 2. Replay via programmatic window hook
+    const win = window as Window & { __CIF_REPLAY_WELCOME__?: () => void };
+    expect(typeof win.__CIF_REPLAY_WELCOME__).toBe('function');
+    act(() => {
+      win.__CIF_REPLAY_WELCOME__?.();
+    });
+    expect(screen.getByRole('dialog', { name: /Causal Intelligence Framework Welcome/i })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /Skip welcome animation/i }));
+    expect(
+      screen.queryByRole('dialog', { name: /Causal Intelligence Framework Welcome/i })
+    ).not.toBeInTheDocument();
+
+    // 3. Replay via custom window event
+    act(() => {
+      window.dispatchEvent(new Event(WELCOME_REPLAY_EVENT));
+    });
+    expect(screen.getByRole('dialog', { name: /Causal Intelligence Framework Welcome/i })).toBeInTheDocument();
+  });
+
+  it('maintains one single persistent animated CIF logo DOM instance continuously from splash through dashboard and module navigation', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    // 1. During splash, the single persistent logo is in splash mode
+    const splashLogoLayer = screen.getByTestId('persistent-cif-logo');
+    const splashSvg = splashLogoLayer.querySelector('[data-cif-animated-logo="true"]');
+    expect(splashLogoLayer).toHaveAttribute('data-logo-mode', 'splash');
+    expect(splashSvg).not.toBeNull();
+
+    // 2. Dismiss splash -> logo docks seamlessly without unmounting or recreating its SVG
+    await user.click(screen.getByRole('button', { name: /Skip welcome animation/i }));
+    await waitFor(() => {
+      expect(screen.getAllByText('Backend Online').length).toBeGreaterThan(0);
+    });
+
+    const dockedLogoLayer = screen.getByTestId('persistent-cif-logo');
+    expect(dockedLogoLayer).toBe(splashLogoLayer);
+    expect(dockedLogoLayer).toHaveAttribute('data-logo-mode', 'docked');
+    expect(dockedLogoLayer.querySelector('[data-cif-animated-logo="true"]')).toBe(splashSvg);
+
+    // 3. Navigate across modules via compact menu -> the exact same logo DOM/SVG instance persists continuously
+    await user.click(screen.getByRole('button', { name: 'Open navigation menu' }));
+    const nav1 = screen.getByRole('complementary', { name: 'Primary Navigation' });
+    await user.click(within(nav1).getByRole('button', { name: 'Data Intelligence' }));
+    expect(screen.getByTestId('persistent-cif-logo')).toBe(splashLogoLayer);
+    expect(screen.getByTestId('persistent-cif-logo').querySelector('[data-cif-animated-logo="true"]')).toBe(
+      splashSvg
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Open navigation menu' }));
+    const nav2 = screen.getByRole('complementary', { name: 'Primary Navigation' });
+    await user.click(within(nav2).getByRole('button', { name: 'Causal Discovery & Identification' }));
+    expect(screen.getByTestId('persistent-cif-logo')).toBe(splashLogoLayer);
+    expect(screen.getByTestId('persistent-cif-logo')).toHaveAttribute('data-logo-mode', 'docked');
+
+    // 4. Replay intro -> exact same logo instance flies back to splash mode without remounting
+    await user.click(screen.getByRole('button', { name: /Replay welcome animation/i }));
+    expect(screen.getByTestId('persistent-cif-logo')).toBe(splashLogoLayer);
+    expect(screen.getByTestId('persistent-cif-logo')).toHaveAttribute('data-logo-mode', 'splash');
+    expect(screen.getByTestId('persistent-cif-logo').querySelector('[data-cif-animated-logo="true"]')).toBe(
+      splashSvg
+    );
+  });
+
+  it('renders the responsive animated CIF hero logo synced to the shared timeline and preserves it across resizes', async () => {
+    render(<App initialSkipWelcome />);
+    await waitFor(() => {
+      expect(screen.getAllByText('Backend Online').length).toBeGreaterThan(0);
+    });
+
+    const heroLogoWrap = screen.getByTestId('hero-cif-logo');
+    const heroSvg = heroLogoWrap.querySelector('[data-cif-animated-logo="true"]');
+    expect(heroSvg).not.toBeNull();
+    expect(heroSvg).toHaveAttribute('data-shared-timeline', 'true');
+    expect(heroLogoWrap.querySelector('.cif-welcome-orbit-cw')).not.toBeNull();
+    expect(heroLogoWrap.querySelector('.cif-welcome-orbit-ccw')).not.toBeNull();
+
+    // Resizing viewport must not unmount or reset the hero animated logo SVG instance
+    act(() => {
+      window.dispatchEvent(new Event('resize'));
+    });
+    expect(screen.getByTestId('hero-cif-logo').querySelector('[data-cif-animated-logo="true"]')).toBe(
+      heroSvg
+    );
   });
 });

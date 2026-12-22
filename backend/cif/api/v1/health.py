@@ -25,7 +25,9 @@ def health_check(
         api_version=settings.api_version,
         environment=settings.environment,
         pipeline_stages_registered=len(registry.stages),
+        pipeline_stages_implemented_count=registry.implemented_stages_count(),
         backend_modules_registered=len(registry.modules),
         domains_registered=registry.domains.registered_domains(),
         algorithms_implemented_count=registry.implemented_algorithms_count(),
+        implemented_algorithms_by_stage=registry.implemented_algorithms_breakdown(),
     )

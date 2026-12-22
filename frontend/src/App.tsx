@@ -1,27 +1,160 @@
 import { useCallback, useEffect, useState } from 'react';
+import { CapabilityWorkspaceShell } from './components/CapabilityWorkspaceShell';
+import { PersistentCifLogo } from './components/CifAnimatedLogo';
 import { Layout } from './components/Layout';
+import { detectReducedMotion, WelcomeSplash } from './components/WelcomeSplash';
+import { AbstentionPage } from './pages/AbstentionPage';
+import { CausalDiscoveryPage } from './pages/CausalDiscoveryPage';
+import { CausalEstimationPage } from './pages/CausalEstimationPage';
+import { CausalIdentificationPage } from './pages/CausalIdentificationPage';
+import { CounterfactualPage } from './pages/CounterfactualPage';
 import { DashboardPage, type NavPageId } from './pages/DashboardPage';
 import { DatasetsPage } from './pages/DatasetsPage';
+import { DecisionPage } from './pages/DecisionPage';
 import { DomainsPage } from './pages/DomainsPage';
+import { EvidencePage } from './pages/EvidencePage';
 import { ExperimentsPage } from './pages/ExperimentsPage';
+import { ExplainabilityPage } from './pages/ExplainabilityPage';
+import { MonitoringPage } from './pages/MonitoringPage';
 import { PipelineArchitecturePage } from './pages/PipelineArchitecturePage';
+import { PredictivePage } from './pages/PredictivePage';
 import { ProjectOverviewPage } from './pages/ProjectOverviewPage';
+import { RecommendationsPage } from './pages/RecommendationsPage';
+import { ReliabilityPage } from './pages/ReliabilityPage';
 import { SystemStatusPage } from './pages/SystemStatusPage';
 import { cifApi } from './services/api';
 import type {
+  AbstentionSummary,
+  AlgorithmDescriptor,
   BackendModuleDescriptor,
-  ContractSchemasSummary,
+  CounterfactualRunSummary,
   DatasetMetadata,
+  DecisionGateDescriptor,
+  DecisionMethodDescriptor,
+  DecisionSummary,
+  DiscoveryAlgorithmDescriptor,
+  DiscoveryJobStatus,
+  DiscoveryResultRecord,
   DomainAdapterSummary,
   DomainType,
+  EstimationResultRecord,
+  EstimatorDescriptor,
+  EvidenceMethodDescriptor,
+  EvidenceSummary,
   ExperimentRecord,
+  ExplainabilityMethodDescriptor,
+  ExplanationSummary,
   HealthResponse,
+  HumanFeedbackRecord,
+  IdentificationMethodDescriptor,
+  IdentificationResultRecord,
+  MonitoringAlertRecord,
+  MonitoringRunResultRecord,
   PipelineStageDescriptor,
+  RecommendationSummary,
+  ReliabilityMethodDescriptor,
+  ReliabilitySummary,
+  SCMMethodDescriptor,
+  SCMModelRecord,
+  StagedDiscoveryConstraintDraft,
+  TrainedModelMetadata,
+  TrainingJobStatus,
 } from './types/cif';
 
-export function App() {
+export const WELCOME_SESSION_KEY = 'cif_welcome_seen';
+export const WELCOME_REPLAY_EVENT = 'cif:replay-welcome';
+
+function getNavigationEntryType(): string | undefined {
+  if (typeof window === 'undefined' || typeof window.performance === 'undefined') {
+    return undefined;
+  }
+  try {
+    const entries = window.performance.getEntriesByType?.('navigation');
+    if (entries && entries.length > 0) {
+      return (entries[0] as PerformanceNavigationTiming).type;
+    }
+  } catch {
+    // Ignore unsupported performance navigation APIs
+  }
+  return undefined;
+}
+
+export function shouldShowWelcomeInitially(): boolean {
+  if (typeof window === 'undefined') return false;
+
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const welcomeParam = params.get('welcome')?.toLowerCase();
+    const replayParam = params.get('replayWelcome')?.toLowerCase();
+    const skipParam = params.get('skipWelcome')?.toLowerCase();
+
+    if (
+      skipParam === '1' ||
+      skipParam === 'true' ||
+      welcomeParam === '0' ||
+      welcomeParam === 'false'
+    ) {
+      return false;
+    }
+
+    if (
+      welcomeParam === '1' ||
+      welcomeParam === 'true' ||
+      replayParam === '1' ||
+      replayParam === 'true'
+    ) {
+      try {
+        window.sessionStorage.removeItem(WELCOME_SESSION_KEY);
+      } catch {
+        // Ignore storage restrictions
+      }
+      return true;
+    }
+  } catch {
+    // Ignore malformed query string
+  }
+
+  // Treat an explicit full browser reload as a fresh application launch so
+  // stale sessionStorage from an earlier tab visit never permanently hides the splash.
+  if (getNavigationEntryType() === 'reload') {
+    try {
+      window.sessionStorage.removeItem(WELCOME_SESSION_KEY);
+    } catch {
+      // Ignore storage restrictions
+    }
+    return true;
+  }
+
+  try {
+    return window.sessionStorage.getItem(WELCOME_SESSION_KEY) !== '1';
+  } catch {
+    return true;
+  }
+}
+
+export interface AppProps {
+  initialSkipWelcome?: boolean;
+}
+
+export function App({ initialSkipWelcome = false }: AppProps = {}) {
+  const [showWelcome, setShowWelcome] = useState<boolean>(() =>
+    initialSkipWelcome ? false : shouldShowWelcomeInitially()
+  );
+  const [logoMode, setLogoMode] = useState<'splash' | 'docked'>(() =>
+    (initialSkipWelcome ? false : shouldShowWelcomeInitially()) ? 'splash' : 'docked'
+  );
+  const [splashStepIndex, setSplashStepIndex] = useState<number>(0);
+  const [reducedMotion, setReducedMotion] = useState<boolean>(() => detectReducedMotion());
+  const [welcomeReplayKey, setWelcomeReplayKey] = useState<number>(0);
+
   const [activePage, setActivePage] = useState<NavPageId>('dashboard');
+  const [discoveryTab, setDiscoveryTab] = useState<string>('discovery');
+  const [effectTab, setEffectTab] = useState<string>('estimation');
+  const [explainTab, setExplainTab] = useState<string>('explainability');
+  const [decisionTab, setDecisionTab] = useState<string>('decisions');
+
   const [selectedDomain, setSelectedDomain] = useState<DomainType>('healthcare');
+  const [initialLoading, setInitialLoading] = useState<boolean>(true);
 
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [stages, setStages] = useState<PipelineStageDescriptor[]>([]);
@@ -29,8 +162,111 @@ export function App() {
   const [domains, setDomains] = useState<DomainAdapterSummary[]>([]);
   const [datasets, setDatasets] = useState<DatasetMetadata[]>([]);
   const [experiments, setExperiments] = useState<ExperimentRecord[]>([]);
-  const [schemas, setSchemas] = useState<ContractSchemasSummary | null>(null);
+
+  const [algorithms, setAlgorithms] = useState<AlgorithmDescriptor[]>([]);
+  const [models, setModels] = useState<TrainedModelMetadata[]>([]);
+  const [jobs, setJobs] = useState<TrainingJobStatus[]>([]);
+
+  const [discoveryAlgorithms, setDiscoveryAlgorithms] = useState<DiscoveryAlgorithmDescriptor[]>([]);
+  const [discoveryResults, setDiscoveryResults] = useState<DiscoveryResultRecord[]>([]);
+  const [discoveryJobs, setDiscoveryJobs] = useState<DiscoveryJobStatus[]>([]);
+
+  const [identificationMethods, setIdentificationMethods] = useState<IdentificationMethodDescriptor[]>([]);
+  const [identificationResults, setIdentificationResults] = useState<IdentificationResultRecord[]>([]);
+  const [effectEstimators, setEffectEstimators] = useState<EstimatorDescriptor[]>([]);
+  const [estimationResults, setEstimationResults] = useState<EstimationResultRecord[]>([]);
+
+  const [scmMethods, setScmMethods] = useState<SCMMethodDescriptor[]>([]);
+  const [scms, setScms] = useState<SCMModelRecord[]>([]);
+  const [counterfactualRuns, setCounterfactualRuns] = useState<CounterfactualRunSummary[]>([]);
+
+  const [explainabilityMethods, setExplainabilityMethods] = useState<
+    ExplainabilityMethodDescriptor[]
+  >([]);
+  const [explanationHistory, setExplanationHistory] = useState<ExplanationSummary[]>([]);
+
+  const [reliabilityMethods, setReliabilityMethods] = useState<ReliabilityMethodDescriptor[]>([]);
+  const [reliabilityHistory, setReliabilityHistory] = useState<ReliabilitySummary[]>([]);
+
+  const [evidenceMethods, setEvidenceMethods] = useState<EvidenceMethodDescriptor[]>([]);
+  const [evidenceHistory, setEvidenceHistory] = useState<EvidenceSummary[]>([]);
+
+  const [decisionMethods, setDecisionMethods] = useState<DecisionMethodDescriptor[]>([]);
+  const [decisionHistory, setDecisionHistory] = useState<DecisionSummary[]>([]);
+  const [abstentionGates, setAbstentionGates] = useState<DecisionGateDescriptor[]>([]);
+  const [abstentionHistory, setAbstentionHistory] = useState<AbstentionSummary[]>([]);
+  const [recommendationHistory, setRecommendationHistory] = useState<RecommendationSummary[]>([]);
+  const [feedbackList, setFeedbackList] = useState<HumanFeedbackRecord[]>([]);
+  const [monitoringAlerts, setMonitoringAlerts] = useState<MonitoringAlertRecord[]>([]);
+  const [monitoringEvents, setMonitoringEvents] = useState<MonitoringRunResultRecord[]>([]);
+
   const [apiError, setApiError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const onChange = (e: MediaQueryListEvent) => setReducedMotion(e.matches);
+    setReducedMotion(mq.matches);
+    mq.addEventListener?.('change', onChange);
+    return () => mq.removeEventListener?.('change', onChange);
+  }, []);
+
+  const handleWelcomeBeginExit = useCallback(() => {
+    setLogoMode('docked');
+  }, []);
+
+  const handleWelcomeComplete = useCallback(() => {
+    try {
+      window.sessionStorage.setItem(WELCOME_SESSION_KEY, '1');
+    } catch {
+      // Ignore storage access restrictions
+    }
+    setLogoMode('docked');
+    setShowWelcome(false);
+  }, []);
+
+  const handleWelcomeError = useCallback(() => {
+    // Close gracefully without marking the intro as seen so a transient render
+    // fault never permanently suppresses the welcome splash in sessionStorage.
+    setLogoMode('docked');
+    setShowWelcome(false);
+  }, []);
+
+  const handleReplayWelcome = useCallback(() => {
+    try {
+      window.sessionStorage.removeItem(WELCOME_SESSION_KEY);
+    } catch {
+      // Ignore storage access restrictions
+    }
+    setSplashStepIndex(0);
+    setLogoMode('splash');
+    setWelcomeReplayKey((k) => k + 1);
+    setShowWelcome(true);
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const win = window as Window & { __CIF_REPLAY_WELCOME__?: () => void };
+    win.__CIF_REPLAY_WELCOME__ = handleReplayWelcome;
+    const onReplayEvent = () => handleReplayWelcome();
+    window.addEventListener(WELCOME_REPLAY_EVENT, onReplayEvent);
+    return () => {
+      window.removeEventListener(WELCOME_REPLAY_EVENT, onReplayEvent);
+      if (win.__CIF_REPLAY_WELCOME__ === handleReplayWelcome) {
+        delete win.__CIF_REPLAY_WELCOME__;
+      }
+    };
+  }, [handleReplayWelcome]);
+
+  const handleNavigate = useCallback((page: NavPageId, subTab?: string) => {
+    setActivePage(page);
+    if (subTab) {
+      if (page === 'causal_discovery_identification') setDiscoveryTab(subTab);
+      if (page === 'effect_counterfactuals') setEffectTab(subTab);
+      if (page === 'explainability_reliability') setExplainTab(subTab);
+      if (page === 'decision_recommendations') setDecisionTab(subTab);
+    }
+  }, []);
 
   const loadBackendData = useCallback(async () => {
     try {
@@ -41,7 +277,6 @@ export function App() {
         domainsRes,
         datasetsRes,
         experimentsRes,
-        schemasRes,
       ] = await Promise.all([
         cifApi.getHealth(),
         cifApi.getPipelineStages(),
@@ -49,7 +284,6 @@ export function App() {
         cifApi.getDomains(),
         cifApi.getDatasets(),
         cifApi.getExperiments(),
-        cifApi.getContractSchemas(),
       ]);
 
       setHealth(healthRes);
@@ -58,13 +292,99 @@ export function App() {
       setDomains(domainsRes);
       setDatasets(datasetsRes);
       setExperiments(experimentsRes);
-      setSchemas(schemasRes);
       setApiError(null);
+
+      const [
+        algosRes,
+        modelsRes,
+        jobsRes,
+        cdAlgosRes,
+        cdResultsRes,
+        cdJobsRes,
+        idMethodsRes,
+        idResultsRes,
+        estListRes,
+        estResultsRes,
+        scmMethodsRes,
+        scmsRes,
+        cfRunsRes,
+        expMethodsRes,
+        expResultsRes,
+        relMethodsRes,
+        relResultsRes,
+        evMethodsRes,
+        evResultsRes,
+        decMethodsRes,
+        decResultsRes,
+        absGatesRes,
+        absResultsRes,
+        recResultsRes,
+        fbRes,
+        alertsRes,
+        eventsRes,
+      ] = await Promise.all([
+        cifApi.getPredictiveAlgorithms().catch(() => []),
+        cifApi.getPredictiveModels().catch(() => []),
+        cifApi.getTrainingJobs().catch(() => []),
+        cifApi.getDiscoveryAlgorithms().catch(() => []),
+        cifApi.getDiscoveryResults().catch(() => []),
+        cifApi.getDiscoveryJobs().catch(() => []),
+        cifApi.getIdentificationMethods().catch(() => []),
+        cifApi.getIdentificationResults().catch(() => []),
+        cifApi.getEffectEstimators().catch(() => []),
+        cifApi.getEstimationResults().catch(() => []),
+        cifApi.getSCMMethods().catch(() => []),
+        cifApi.getSCMs().catch(() => []),
+        cifApi.getCounterfactualRuns().catch(() => []),
+        cifApi.getExplainabilityMethods().catch(() => []),
+        cifApi.getExplanationResults().catch(() => []),
+        cifApi.getReliabilityMethods().catch(() => []),
+        cifApi.getReliabilityResults().catch(() => []),
+        cifApi.getEvidenceMethods().catch(() => []),
+        cifApi.getEvidenceResults().catch(() => []),
+        cifApi.getDecisionMethods().catch(() => []),
+        cifApi.getDecisionResults().catch(() => []),
+        cifApi.getAbstentionGates().catch(() => []),
+        cifApi.getAbstentionResults().catch(() => []),
+        cifApi.getRecommendationResults().catch(() => []),
+        cifApi.getHumanFeedback().catch(() => []),
+        cifApi.getMonitoringAlerts().catch(() => []),
+        cifApi.getMonitoringEvents().catch(() => []),
+      ]);
+      setAlgorithms(algosRes);
+      setModels(modelsRes);
+      setJobs(jobsRes);
+      setDiscoveryAlgorithms(cdAlgosRes);
+      setDiscoveryResults(cdResultsRes);
+      setDiscoveryJobs(cdJobsRes);
+      setIdentificationMethods(idMethodsRes);
+      setIdentificationResults(idResultsRes);
+      setEffectEstimators(estListRes);
+      setEstimationResults(estResultsRes);
+      setScmMethods(scmMethodsRes);
+      setScms(scmsRes);
+      setCounterfactualRuns(cfRunsRes);
+      setExplainabilityMethods(expMethodsRes);
+      setExplanationHistory(expResultsRes);
+      setReliabilityMethods(relMethodsRes);
+      setReliabilityHistory(relResultsRes);
+      setEvidenceMethods(evMethodsRes);
+      setEvidenceHistory(evResultsRes);
+      setDecisionMethods(decMethodsRes);
+      setDecisionHistory(decResultsRes);
+      setAbstentionGates(absGatesRes);
+      setAbstentionHistory(absResultsRes);
+      setRecommendationHistory(recResultsRes);
+      setFeedbackList(fbRes);
+      setMonitoringAlerts(alertsRes);
+      setMonitoringEvents(eventsRes);
     } catch {
       setHealth(null);
       setApiError(
         `Backend API at ${cifApi.getBaseUrl()} is unreachable. Start FastAPI with 'uvicorn cif.main:app --reload' in backend/.`
       );
+    } finally {
+      setInitialLoading(false);
     }
   }, []);
 
@@ -82,57 +402,470 @@ export function App() {
     setExperiments(updated);
   }, []);
 
+  const refreshPredictive = useCallback(async () => {
+    const [modelsRes, jobsRes] = await Promise.all([
+      cifApi.getPredictiveModels().catch(() => []),
+      cifApi.getTrainingJobs().catch(() => []),
+    ]);
+    setModels(modelsRes);
+    setJobs(jobsRes);
+  }, []);
+
+  const [preferredIdentificationId, setPreferredIdentificationId] = useState<string | null>(null);
+  const [stagedDiscoveryDraft, setStagedDiscoveryDraft] =
+    useState<StagedDiscoveryConstraintDraft | null>(null);
+
+  const refreshDiscovery = useCallback(async (latest?: DiscoveryResultRecord) => {
+    if (latest) {
+      setDiscoveryResults((prev) =>
+        prev.some((r) => r.result_id === latest.result_id) ? prev : [...prev, latest]
+      );
+    }
+    const [resultsRes, jobsRes] = await Promise.all([
+      cifApi.getDiscoveryResults().catch(() => null),
+      cifApi.getDiscoveryJobs().catch(() => null),
+    ]);
+    if (resultsRes !== null) setDiscoveryResults(resultsRes);
+    if (jobsRes !== null) setDiscoveryJobs(jobsRes);
+  }, []);
+
+  const refreshIdentification = useCallback(async (latest?: IdentificationResultRecord) => {
+    if (latest) {
+      setIdentificationResults((prev) =>
+        prev.some((r) => r.identification_id === latest.identification_id)
+          ? prev
+          : [...prev, latest]
+      );
+      setPreferredIdentificationId(latest.identification_id);
+    }
+    const updated = await cifApi.getIdentificationResults().catch(() => null);
+    if (updated !== null) setIdentificationResults(updated);
+  }, []);
+
+  const refreshEstimation = useCallback(async (latest?: EstimationResultRecord) => {
+    if (latest) {
+      setEstimationResults((prev) =>
+        prev.some((r) => r.estimation_id === latest.estimation_id) ? prev : [...prev, latest]
+      );
+    }
+    const updated = await cifApi.getEstimationResults().catch(() => null);
+    if (updated !== null) setEstimationResults(updated);
+  }, []);
+
+  const refreshCounterfactuals = useCallback(async () => {
+    const [scmsRes, runsRes] = await Promise.all([
+      cifApi.getSCMs().catch(() => null),
+      cifApi.getCounterfactualRuns().catch(() => null),
+    ]);
+    if (scmsRes !== null) setScms(scmsRes);
+    if (runsRes !== null) setCounterfactualRuns(runsRes);
+  }, []);
+
+  // Re-sync persisted Stage 4 / 6 / 7 / 8 artifacts whenever entering causal workspaces
+  useEffect(() => {
+    if (activePage === 'causal_discovery_identification') {
+      void refreshDiscovery();
+      void refreshIdentification();
+    } else if (activePage === 'effect_counterfactuals') {
+      void refreshDiscovery();
+      void refreshIdentification();
+      void refreshEstimation();
+      void refreshCounterfactuals();
+    }
+  }, [
+    activePage,
+    discoveryTab,
+    effectTab,
+    refreshDiscovery,
+    refreshIdentification,
+    refreshEstimation,
+    refreshCounterfactuals,
+  ]);
+
+  const refreshExplainability = useCallback(async () => {
+    const updated = await cifApi.getExplanationResults().catch(() => []);
+    setExplanationHistory(updated);
+  }, []);
+
+  const refreshReliability = useCallback(async () => {
+    const updated = await cifApi.getReliabilityResults().catch(() => []);
+    setReliabilityHistory(updated);
+  }, []);
+
+  const refreshEvidence = useCallback(async () => {
+    const updated = await cifApi.getEvidenceResults().catch(() => []);
+    setEvidenceHistory(updated);
+  }, []);
+
+  const refreshDecisions = useCallback(async () => {
+    const updated = await cifApi.getDecisionResults().catch(() => []);
+    setDecisionHistory(updated);
+  }, []);
+
+  const refreshAbstention = useCallback(async () => {
+    const updated = await cifApi.getAbstentionResults().catch(() => []);
+    setAbstentionHistory(updated);
+  }, []);
+
+  const refreshRecommendations = useCallback(async () => {
+    const updated = await cifApi.getRecommendationResults().catch(() => []);
+    setRecommendationHistory(updated);
+  }, []);
+
+  const refreshMonitoring = useCallback(async () => {
+    const [fbRes, alertsRes, eventsRes, recsRes] = await Promise.all([
+      cifApi.getHumanFeedback().catch(() => []),
+      cifApi.getMonitoringAlerts().catch(() => []),
+      cifApi.getMonitoringEvents().catch(() => []),
+      cifApi.getRecommendationResults().catch(() => []),
+    ]);
+    setFeedbackList(fbRes);
+    setMonitoringAlerts(alertsRes);
+    setMonitoringEvents(eventsRes);
+    setRecommendationHistory(recsRes);
+  }, []);
+
   return (
-    <Layout
-      activePage={activePage}
-      onNavigate={setActivePage}
-      selectedDomain={selectedDomain}
-      health={health}
-    >
-      {activePage === 'dashboard' && (
-        <DashboardPage
-          health={health}
-          stages={stages}
-          domains={domains}
-          datasets={datasets}
-          experiments={experiments}
-          schemas={schemas}
-          selectedDomain={selectedDomain}
-          onNavigate={setActivePage}
+    <>
+      <PersistentCifLogo
+        mode={logoMode}
+        activeStepIndex={logoMode === 'splash' ? splashStepIndex : 'all'}
+        reducedMotion={reducedMotion}
+      />
+
+      {showWelcome && (
+        <WelcomeSplash
+          key={welcomeReplayKey}
+          externalLogoManaged
+          onBeginExit={handleWelcomeBeginExit}
+          onStepChange={setSplashStepIndex}
+          onComplete={handleWelcomeComplete}
+          onError={handleWelcomeError}
         />
       )}
-      {activePage === 'overview' && <ProjectOverviewPage />}
-      {activePage === 'datasets' && (
-        <DatasetsPage
-          datasets={datasets}
-          selectedDomain={selectedDomain}
-          onDatasetRegistered={refreshDatasets}
-        />
-      )}
-      {activePage === 'domains' && (
-        <DomainsPage
-          domains={domains}
-          selectedDomain={selectedDomain}
-          onSelectDomain={setSelectedDomain}
-        />
-      )}
-      {activePage === 'pipeline' && <PipelineArchitecturePage stages={stages} />}
-      {activePage === 'experiments' && (
-        <ExperimentsPage
-          experiments={experiments}
-          selectedDomain={selectedDomain}
-          onExperimentCreated={refreshExperiments}
-        />
-      )}
-      {activePage === 'status' && (
-        <SystemStatusPage
-          health={health}
-          modules={modules}
-          apiError={apiError}
-          onRefresh={loadBackendData}
-        />
-      )}
-    </Layout>
+
+      <Layout
+        activePage={activePage}
+        onNavigate={handleNavigate}
+        selectedDomain={selectedDomain}
+        health={health}
+        onReplayWelcome={handleReplayWelcome}
+      >
+        {activePage === 'dashboard' && (
+          <DashboardPage
+            health={health}
+            domains={domains}
+            datasets={datasets}
+            experiments={experiments}
+            models={models}
+            discoveryResults={discoveryResults}
+            identificationResults={identificationResults}
+            estimationResults={estimationResults}
+            scms={scms}
+            counterfactualRuns={counterfactualRuns}
+            explanationHistory={explanationHistory}
+            reliabilityHistory={reliabilityHistory}
+            evidenceHistory={evidenceHistory}
+            decisionHistory={decisionHistory}
+            abstentionHistory={abstentionHistory}
+            recommendationHistory={recommendationHistory}
+            feedbackList={feedbackList}
+            monitoringAlerts={monitoringAlerts}
+            monitoringEvents={monitoringEvents}
+            selectedDomain={selectedDomain}
+            loading={initialLoading}
+            reducedMotion={reducedMotion}
+            onNavigate={handleNavigate}
+          />
+        )}
+
+        {/* 1. Data Intelligence */}
+        {activePage === 'data_intelligence' && (
+          <DatasetsPage
+            datasets={datasets}
+            selectedDomain={selectedDomain}
+            onDatasetRegistered={refreshDatasets}
+            onNavigateWorkspace={handleNavigate}
+          />
+        )}
+
+        {/* 2. Predictive & Causal Intelligence */}
+        {activePage === 'predictive_causal' && (
+          <PredictivePage
+            datasets={datasets}
+            algorithms={algorithms}
+            models={models}
+            jobs={jobs}
+            onModelTrained={refreshPredictive}
+          />
+        )}
+
+        {/* 3. Causal Discovery & Identification */}
+        {activePage === 'causal_discovery_identification' && (
+          <CapabilityWorkspaceShell
+            eyebrow="Meridian 03 · Stages 03–04 · Causal Discovery & Identification"
+            title="Causal Discovery & Identification"
+            description="Discover candidate causal structures using constraint-based and score-based algorithms with domain priors, then formally verify backdoor, frontdoor, and instrumental-variable identifiability without silently orienting unresolved edges."
+            activeTabId={discoveryTab}
+            onTabChange={setDiscoveryTab}
+            tabs={[
+              {
+                id: 'discovery',
+                label: 'Causal Discovery & Graphs',
+                badge: discoveryResults.length,
+                content: (
+                  <CausalDiscoveryPage
+                    datasets={datasets}
+                    algorithms={discoveryAlgorithms}
+                    results={discoveryResults}
+                    jobs={discoveryJobs}
+                    onDiscoveryCompleted={refreshDiscovery}
+                    onProceedToIdentification={() => {
+                      setDiscoveryTab('identification');
+                    }}
+                    stagedConstraintDraft={stagedDiscoveryDraft}
+                    onClearStagedConstraintDraft={() => setStagedDiscoveryDraft(null)}
+                  />
+                ),
+              },
+              {
+                id: 'identification',
+                label: 'Causal Identification & Adjustment Sets',
+                badge: identificationResults.length,
+                content: (
+                  <CausalIdentificationPage
+                    datasets={datasets}
+                    discoveryResults={discoveryResults}
+                    methods={identificationMethods}
+                    results={identificationResults}
+                    onIdentificationCompleted={refreshIdentification}
+                    onProceedToEstimation={(identId) => {
+                      setPreferredIdentificationId(identId);
+                      setEffectTab('estimation');
+                      handleNavigate('effect_counterfactuals');
+                    }}
+                    onStageConstraintsForDiscovery={(draft) => {
+                      setStagedDiscoveryDraft(draft);
+                      setDiscoveryTab('discovery');
+                    }}
+                  />
+                ),
+              },
+            ]}
+          />
+        )}
+
+        {/* 4. Effect Estimation & Counterfactuals */}
+        {activePage === 'effect_counterfactuals' && (
+          <CapabilityWorkspaceShell
+            eyebrow="Meridian 04 · Stage 05 · Causal Estimation & Counterfactuals"
+            title="Effect Estimation & Counterfactuals"
+            description="Estimate population causal effects (ATE/ATT) with balance and positivity diagnostics, fit transparent Structural Causal Models, and evaluate do-operator interventions and individual counterfactual queries."
+            activeTabId={effectTab}
+            onTabChange={setEffectTab}
+            tabs={[
+              {
+                id: 'estimation',
+                label: 'Causal Effect Estimation',
+                badge: estimationResults.length,
+                content: (
+                  <CausalEstimationPage
+                    identifications={identificationResults}
+                    estimators={effectEstimators}
+                    results={estimationResults}
+                    onEstimationCompleted={refreshEstimation}
+                    datasets={datasets}
+                    discoveryResults={discoveryResults}
+                    preferredIdentificationId={preferredIdentificationId}
+                    onRefreshIdentifications={() => refreshIdentification()}
+                    onNavigateToIdentification={() => {
+                      setDiscoveryTab('identification');
+                      handleNavigate('causal_discovery_identification');
+                    }}
+                  />
+                ),
+              },
+              {
+                id: 'counterfactuals',
+                label: 'SCM, Interventions & Counterfactuals',
+                badge: counterfactualRuns.length,
+                content: (
+                  <CounterfactualPage
+                    datasets={datasets}
+                    discoveryResults={discoveryResults}
+                    identifications={identificationResults}
+                    scmMethods={scmMethods}
+                    scms={scms}
+                    runs={counterfactualRuns}
+                    onDataUpdated={refreshCounterfactuals}
+                  />
+                ),
+              },
+            ]}
+          />
+        )}
+
+        {/* 5. Explainability & Reliability */}
+        {activePage === 'explainability_reliability' && (
+          <CapabilityWorkspaceShell
+            eyebrow="Meridian 05 · Stage 06 · Dual-Lens Attribution & Reliability"
+            title="Explainability & Reliability"
+            description="Inspect predictive feature attributions strictly separated from causal pathways and counterfactual decompositions, and evaluate calibration, multi-source uncertainty, causal reliability, and distribution shift."
+            activeTabId={explainTab}
+            onTabChange={setExplainTab}
+            tabs={[
+              {
+                id: 'explainability',
+                label: 'Explainability',
+                badge: explanationHistory.length,
+                content: (
+                  <ExplainabilityPage
+                    methods={explainabilityMethods}
+                    models={models}
+                    discoveryResults={discoveryResults}
+                    identifications={identificationResults}
+                    estimations={estimationResults}
+                    scms={scms}
+                    counterfactualRuns={counterfactualRuns}
+                    history={explanationHistory}
+                    onDataUpdated={refreshExplainability}
+                  />
+                ),
+              },
+              {
+                id: 'reliability',
+                label: 'Reliability, Calibration & Shift',
+                badge: reliabilityHistory.length,
+                content: (
+                  <ReliabilityPage
+                    methods={reliabilityMethods}
+                    datasets={datasets}
+                    models={models}
+                    identifications={identificationResults}
+                    estimations={estimationResults}
+                    scms={scms}
+                    counterfactualRuns={counterfactualRuns}
+                    history={reliabilityHistory}
+                    onDataUpdated={refreshReliability}
+                  />
+                ),
+              },
+            ]}
+          />
+        )}
+
+        {/* 6. Evidence & Robustness */}
+        {activePage === 'evidence_robustness' && (
+          <EvidencePage
+            methods={evidenceMethods}
+            datasets={datasets}
+            discoveryResults={discoveryResults}
+            identifications={identificationResults}
+            estimations={estimationResults}
+            reliabilityHistory={reliabilityHistory}
+            history={evidenceHistory}
+            onDataUpdated={refreshEvidence}
+          />
+        )}
+
+        {/* 7. Decision Intelligence & Recommendations */}
+        {activePage === 'decision_recommendations' && (
+          <CapabilityWorkspaceShell
+            eyebrow="Meridian 07 · Stage 06 · Decision Utility & Mandatory Abstention"
+            title="Decision Intelligence & Recommendations"
+            description="Compare intervention alternatives under explicit costs, MCDA weights, and constraints, evaluate mandatory abstention safety gates, and issue evidence-linked recommendations with structured explanations."
+            activeTabId={decisionTab}
+            onTabChange={setDecisionTab}
+            tabs={[
+              {
+                id: 'decisions',
+                label: 'Decision Evaluation & Optimization',
+                badge: decisionHistory.length,
+                content: (
+                  <DecisionPage
+                    methods={decisionMethods}
+                    selectedDomain={selectedDomain}
+                    identifications={identificationResults}
+                    estimations={estimationResults}
+                    counterfactualRuns={counterfactualRuns}
+                    reliabilityHistory={reliabilityHistory}
+                    evidenceHistory={evidenceHistory}
+                    abstentionHistory={abstentionHistory}
+                    history={decisionHistory}
+                    onDataUpdated={refreshDecisions}
+                  />
+                ),
+              },
+              {
+                id: 'abstention',
+                label: 'Abstention & Evidence Gates',
+                badge: abstentionHistory.length,
+                content: (
+                  <AbstentionPage
+                    gates={abstentionGates}
+                    decisions={decisionHistory}
+                    history={abstentionHistory}
+                    onDataUpdated={refreshAbstention}
+                  />
+                ),
+              },
+              {
+                id: 'recommendations',
+                label: 'Explainable Recommendations',
+                badge: recommendationHistory.length,
+                content: (
+                  <RecommendationsPage
+                    decisions={decisionHistory}
+                    abstentions={abstentionHistory}
+                    history={recommendationHistory}
+                    onDataUpdated={refreshRecommendations}
+                  />
+                ),
+              },
+            ]}
+          />
+        )}
+
+        {/* 8. Monitoring & Human Feedback */}
+        {activePage === 'monitoring_feedback' && (
+          <MonitoringPage
+            datasets={datasets}
+            decisions={decisionHistory}
+            recommendations={recommendationHistory}
+            feedbackList={feedbackList}
+            alerts={monitoringAlerts}
+            events={monitoringEvents}
+            onDataUpdated={refreshMonitoring}
+          />
+        )}
+
+        {/* Secondary Research & Governance Views */}
+        {activePage === 'overview' && <ProjectOverviewPage />}
+        {activePage === 'domains' && (
+          <DomainsPage
+            domains={domains}
+            selectedDomain={selectedDomain}
+            onSelectDomain={setSelectedDomain}
+          />
+        )}
+        {activePage === 'experiments' && (
+          <ExperimentsPage
+            experiments={experiments}
+            selectedDomain={selectedDomain}
+            onExperimentCreated={refreshExperiments}
+          />
+        )}
+        {activePage === 'pipeline' && <PipelineArchitecturePage stages={stages} datasets={datasets} />}
+        {activePage === 'status' && (
+          <SystemStatusPage
+            health={health}
+            modules={modules}
+            apiError={apiError}
+            onRefresh={loadBackendData}
+          />
+        )}
+      </Layout>
+    </>
   );
 }
 

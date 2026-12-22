@@ -1,151 +1,157 @@
-import { BookOpen, Compass, GitMerge, ShieldCheck } from 'lucide-react';
+import { Compass, GitMerge, Layers, ShieldCheck } from 'lucide-react';
 
 export function ProjectOverviewPage() {
   return (
-    <>
+    <div className="cif-stack">
       <div className="cif-page-header">
         <div>
-          <h2>Project Overview</h2>
+          <h2>Platform Overview</h2>
           <p>
-            Research program specification, epistemological foundations, and multi-domain validation
-            architecture for the Causal Intelligence Framework (CIF).
+            Research purpose, scientific principles, and domain-independent design of the Causal
+            Intelligence Framework (CIF).
           </p>
         </div>
-        <span className="cif-badge cif-badge-blue">Phase 1 Foundation</span>
+        <span className="cif-badge cif-badge-burgundy">Research Platform</span>
       </div>
 
       <div className="cif-card">
-        <div className="cif-kpi-label">Research Title</div>
-        <h3 style={{ fontSize: '1.22rem', marginTop: '0.4rem', color: '#ffffff' }}>
+        <div className="cif-kpi-label">Research Program</div>
+        <h3 style={{ fontSize: '1.2rem', marginTop: '0.4rem', color: 'var(--brand-burgundy)' }}>
           Beyond Predictive Analytics: A Causal Intelligence Framework for Reliable and Explainable
           AI-Driven Decision Science
         </h3>
         <p style={{ color: 'var(--text-secondary)', lineHeight: 1.65, fontSize: '0.92rem' }}>
-          Conventional machine learning systems excel at estimating conditional associations{' '}
+          Conventional machine learning systems estimate conditional associations{' '}
           <span className="cif-mono">P(Y | X)</span>, yet real-world interventions in healthcare,
           education, finance, and business operations depend on interventional and counterfactual
           quantities such as <span className="cif-mono">P(Y | do(T = t), X)</span>. Acting directly on
           correlational predictions invites confounding bias, spurious feature reliance, and silent
-          failure under distribution shift. CIF bridges this gap through a modular, evidence-gated
-          decision science architecture that separates predictive context from formally identified
-          causal effects and abstains whenever evidence is insufficient.
+          failure under distribution shift. CIF bridges this gap through an integrated,
+          evidence-gated causal intelligence platform that separates predictive context from formally
+          identified causal effects and abstains whenever evidence is insufficient.
         </p>
       </div>
 
       <div className="cif-grid cif-grid-2">
         <div className="cif-card">
           <h3 style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-            <GitMerge size={18} color="#38bdf8" /> Parallel Branches &amp; Integration
+            <GitMerge size={18} color="var(--brand-burgundy)" /> Eight Core Intelligence Capabilities
           </h3>
           <ul className="cif-list">
             <li>
-              <strong>Input &amp; Quality Backbone (Stages 1–2):</strong> Multi-source ingestion and
-              explicit missing-data auditing feed both analytical branches identically.
+              <strong>Data Intelligence:</strong> Multi-source ingestion, missingness auditing
+              without silent imputation, schema validation, and auditable preprocessing.
             </li>
             <li>
-              <strong>Associational Branch (Stage 3):</strong> Predictive Intelligence Engine generates
-              calibrated risk context, permanently marked non-causal.
+              <strong>Predictive &amp; Causal Intelligence:</strong> Reproducible classification and
+              regression baselines explicitly separated from causal claims.
             </li>
             <li>
-              <strong>Causal Branch (Stages 4–8):</strong> Causal discovery + expert priors assemble an
-              auditable Structural Causal Model (SCM), followed by formal identification, effect
-              estimation, and counterfactual simulation.
+              <strong>Causal Discovery &amp; Identification:</strong> Candidate graph discovery with
+              domain priors, CPDAG preservation, and formal backdoor, frontdoor, and IV checks.
             </li>
             <li>
-              <strong>Integration &amp; Gating (Stages 9–14):</strong> Explainability, reliability/uncertainty,
-              and robustness checks converge in the Decision Intelligence Engine, routing safely between{' '}
-              <em>Abstain / Request More Evidence</em> (Stage 13) and{' '}
-              <em>Explainable Decision Recommendations</em> (Stage 14).
+              <strong>Effect Estimation &amp; Counterfactuals:</strong> G-computation, IPTW, PSM,
+              AIPW, linear adjustment, Structural Causal Models, interventions, and counterfactuals.
             </li>
             <li>
-              <strong>Closed-Loop Governance (Stage 15 → Stage 2):</strong> Human feedback, drift signals,
-              and post-decision outcomes continuously inform preprocessing and quality checks.
+              <strong>Explainability &amp; Reliability:</strong> Separated predictive vs. causal
+              explanations alongside calibration, multi-source uncertainty, and shift diagnostics.
+            </li>
+            <li>
+              <strong>Evidence &amp; Robustness:</strong> Refutation tests, E-values, Rosenbaum
+              bounds, alternative adjustment sets, and estimator/graph robustness checks.
+            </li>
+            <li>
+              <strong>Decision Intelligence &amp; Recommendations:</strong> Multi-option utility,
+              cost-benefit, MCDA, constrained optimization, mandatory abstention gates, and
+              evidence-linked recommendations.
+            </li>
+            <li>
+              <strong>Monitoring &amp; Human Feedback:</strong> Immutable human review logs, outcome
+              and shift monitoring, alerts, and human-approved reassessment triggers.
             </li>
           </ul>
         </div>
 
         <div className="cif-card">
           <h3 style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-            <ShieldCheck size={18} color="#38bdf8" /> Scientific Design Principles
+            <ShieldCheck size={18} color="var(--brand-burgundy)" /> Scientific Principles
           </h3>
           <ul className="cif-list">
             <li>
-              <strong>Domain-Agnostic Core:</strong> All 12 analytical packages operate solely on typed
-              domain-neutral contracts; domain governance lives in pluggable adapters.
+              <strong>Association Never Proves Causation:</strong> Predictive outputs remain locked
+              to associational epistemic status with causal interpretation explicitly disallowed.
             </li>
             <li>
-              <strong>Explicit Assumptions &amp; Provenance:</strong> Unobserved confounders, positivity
-              bounds, and SUTVA conditions are structured first-class artifacts.
+              <strong>Explicit Assumptions &amp; Provenance:</strong> Unobserved confounders,
+              positivity bounds, and structural equation assumptions are recorded as first-class
+              artifacts.
             </li>
             <li>
-              <strong>Zero Silent Imputation:</strong> Missingness is preserved and surfaced rather than
-              masked by unlogged default replacements.
+              <strong>Zero Silent Imputation or Cost Fabrication:</strong> Missing data, financial
+              costs, and stakeholder weights are never invented or silently substituted.
             </li>
             <li>
-              <strong>Honest Epistemic Abstention:</strong> Refusing to act when identification or
-              refutation fails is treated as a primary safety outcome, not an error.
+              <strong>Mandatory Epistemic Abstention:</strong> Blocking recommendations when
+              identification, reliability, or robustness fails is treated as a primary safety
+              outcome.
             </li>
             <li>
-              <strong>Reproducibility First:</strong> Versioned YAML configurations, explicit random
-              seeds, and OpenAPI-verified contracts govern every phase.
+              <strong>Human-in-the-Loop Governance:</strong> Historical recommendations remain
+              immutable; distribution shifts never trigger silent automatic retraining.
             </li>
           </ul>
         </div>
       </div>
 
-      <div className="cif-grid cif-grid-2">
-        <div className="cif-card">
-          <h3 style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-            <Compass size={18} color="#38bdf8" /> Planned Multi-Domain Validation
-          </h3>
-          <ul className="cif-list">
-            <li>
-              <strong>Healthcare:</strong> Clinical intervention evaluation under confounding by indication
-              with strict clinician-in-the-loop abstention criteria.
-            </li>
-            <li>
-              <strong>Education:</strong> Tutoring and pedagogical intervention uplift accounting for
-              classroom clustering and student equity.
-            </li>
-            <li>
-              <strong>Finance:</strong> Credit restructuring and policy interventions under SR 11-7 model
-              risk governance and counterfactual recourse standards.
-            </li>
-            <li>
-              <strong>Business:</strong> Retention, pricing, and operational uplift separated from raw
-              churn-risk correlation.
-            </li>
-          </ul>
-        </div>
-
-        <div className="cif-card">
-          <h3 style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-            <BookOpen size={18} color="#38bdf8" /> Phased Engineering Roadmap
-          </h3>
-          <ul className="cif-list">
-            <li>
-              <strong>Phase 1 (Current):</strong> Monorepo foundation, Pydantic v2 contracts, 12 module
-              interfaces, 4 domain adapters, React workbench, and baseline test suites.
-            </li>
-            <li>
-              <strong>Phase 2:</strong> Data ingestion, explicit missing-data auditing, and associational
-              predictive engine baselines.
-            </li>
-            <li>
-              <strong>Phase 3:</strong> Causal discovery + expert SCM builder, formal identification
-              (backdoor/front-door/IV), and doubly robust estimation.
-            </li>
-            <li>
-              <strong>Phase 4:</strong> Counterfactual simulation, multi-level explainability, uncertainty
-              quantification, refutation checks, and abstention-gated decision engine.
-            </li>
-            <li>
-              <strong>Phase 5:</strong> Closed-loop human monitoring (Stage 15 → Stage 2) and empirical
-              multi-domain benchmark validation.
-            </li>
-          </ul>
+      <div className="cif-card">
+        <h3 style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+          <Compass size={18} color="var(--brand-burgundy)" /> Domain-Independent Architecture
+        </h3>
+        <p className="cif-muted" style={{ marginBottom: '0.75rem' }}>
+          Core analytical engines operate strictly on typed domain-neutral contracts. Governance
+          rules, decision stakes, regulatory context, and prohibited interventions live inside
+          pluggable domain adapters:
+        </p>
+        <div className="cif-grid cif-grid-4">
+          {[
+            {
+              title: 'Healthcare',
+              desc: 'Clinical intervention evaluation under confounding by indication with clinician-in-the-loop abstention criteria.',
+            },
+            {
+              title: 'Education',
+              desc: 'Tutoring and pedagogical intervention uplift accounting for clustering and student equity safeguards.',
+            },
+            {
+              title: 'Finance',
+              desc: 'Credit restructuring and policy interventions under model-risk governance and counterfactual recourse standards.',
+            },
+            {
+              title: 'Business',
+              desc: 'Retention, pricing, and operational uplift separated from raw churn-risk correlation.',
+            },
+          ].map((item) => (
+            <div
+              key={item.title}
+              style={{
+                padding: '0.9rem',
+                borderRadius: 'var(--radius-md)',
+                background: 'var(--bg-elevated)',
+                border: '1px solid var(--border-subtle)',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontWeight: 700, color: 'var(--brand-burgundy)', marginBottom: '0.35rem' }}>
+                <Layers size={14} /> {item.title}
+              </div>
+              <p className="cif-muted" style={{ margin: 0, fontSize: '0.82rem' }}>
+                {item.desc}
+              </p>
+            </div>
+          ))}
         </div>
       </div>
-    </>
+    </div>
   );
 }

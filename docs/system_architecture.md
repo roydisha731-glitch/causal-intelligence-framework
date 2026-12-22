@@ -2,7 +2,7 @@
 
 ## 1. Architectural Overview
 
-The **Causal Intelligence Framework (CIF)** is structured as a modular, domain-agnostic 15-stage decision science architecture. Unlike conventional predictive ML pipelines that couple correlational risk scores directly to decisions, CIF maintains two explicit parallel analytical branches after preprocessing—an **Associational Predictive Branch** and an **Interventional/Counterfactual Causal Branch**—and requires outputs to pass **Explainability**, **Reliability & Uncertainty Evaluation**, and **Evidence & Robustness Checks** before entering an evidence-gated **Decision Intelligence Engine**.
+The **Causal Intelligence Framework (CIF)** is structured as a modular, domain-agnostic 15-stage decision science architecture. Unlike conventional predictive ML pipelines that couple correlational risk scores directly to decisions, CIF maintains two explicit parallel analytical branches after preprocessing—an **Associational Predictive Branch** and an **Interventional/Counterfactual Causal Branch**—and requires outputs to pass **Explainability (Stage 9)**, **Reliability & Uncertainty Evaluation (Stage 10)**, **Evidence & Robustness Checks (Stage 11)**, **Decision Intelligence (Stage 12)**, and **Mandatory Abstention Gating (Stage 13)** before any **Explainable Decision Recommendation (Stage 14)** can be issued. All outputs feed into **Human Feedback and Monitoring (Stage 15)**, which closes a controlled, non-mutating feedback loop back to **Stage 2**.
 
 ```mermaid
 flowchart LR
@@ -32,41 +32,41 @@ flowchart LR
     S7 --> S11
     S10 --> S11
 
-    %% Decision Gate & Dual Output Pathways
+    %% Decision Evaluation, Mandatory Abstention Gate & Recommendations
     S9 --> S12["12. Decision Intelligence Engine"]
     S10 --> S12
     S11 --> S12
 
-    S12 -->|"Insufficient Evidence / Failed Checks"| S13["13. Abstain / Request\nMore Evidence"]
-    S12 -->|"Verified Causal Evidence & Reliability"| S14["14. Explainable Decision\nRecommendations"]
-
-    %% Human Feedback & Closed Loop
-    S13 --> S15["15. Human Feedback and Monitoring"]
+    S12 --> S13["13. Abstain / Request\nMore Evidence (Safety Gate)"]
+    S13 -->|"Blocked / Abstain / Evidence Needed"| S15["15. Human Feedback and Monitoring"]
+    S13 -->|"Cleared (Permitted / With Caveats)"| S14["14. Explainable Decision\nRecommendations"]
     S14 --> S15
-    S15 -.->|"Closed Feedback Loop:\nDrift, Missingness, Expert Audits"| S2
+
+    %% Controlled Closed Loop
+    S15 -.->|"Controlled Feedback Signal (No Silent Mutation):\nDrift, Outcome Deviation, Reassessment"| S2
 ```
 
 ---
 
-## 2. Canonical 15-Stage Sequence
+## 2. Canonical 15-Stage Sequence (All 15 Stages Implemented — Phase 10)
 
-| Stage | Name | Backend Package | Architectural Branch | Phase 1 Status |
-|---:|---|---|---|---|
-| 1 | Multi-Source Data Input | `cif.data_input` | Input & Quality | `interface_only` |
-| 2 | Data Quality and Preprocessing | `cif.preprocessing` | Input & Quality | `interface_only` |
-| 3 | Predictive Intelligence Engine | `cif.predictive_engine` | Predictive Branch | `interface_only` |
-| 4 | Causal Knowledge and Discovery Engine | `cif.causal_discovery` | Causal Branch | `interface_only` |
-| 5 | Causal Graph / Structural Causal Model | `cif.causal_discovery` | Causal Branch | `interface_only` |
-| 6 | Causal Identification | `cif.causal_identification` | Causal Branch | `interface_only` |
-| 7 | Causal Effect Estimation | `cif.causal_estimation` | Causal Branch | `interface_only` |
-| 8 | Counterfactual and Intervention Engine | `cif.counterfactual_engine` | Causal Branch | `interface_only` |
-| 9 | Explainability Engine | `cif.explainability` | Integration & Evaluation | `interface_only` |
-| 10 | Reliability and Uncertainty Evaluation | `cif.reliability` | Integration & Evaluation | `interface_only` |
-| 11 | Evidence and Robustness Check | `cif.evidence_check` | Integration & Evaluation | `interface_only` |
-| 12 | Decision Intelligence Engine | `cif.decision_engine` | Decision Output | `interface_only` |
-| 13 | Abstain / Request More Evidence | `cif.decision_engine` | Decision Output (Insufficient Evidence) | `interface_only` |
-| 14 | Explainable Decision Recommendations | `cif.decision_engine` | Decision Output (Sufficient Evidence) | `interface_only` |
-| 15 | Human Feedback and Monitoring | `cif.monitoring` | Feedback & Monitoring | `interface_only` |
+| Stage | Name | Backend Package | Primary API Prefix | Architectural Branch | Status |
+|---:|---|---|---|---|---|
+| 1 | Multi-Source Data Input | `cif.data_input` | `/api/v1/datasets` | Input & Quality | `implemented` |
+| 2 | Data Quality and Preprocessing | `cif.preprocessing` | `/api/v1/datasets` | Input & Quality | `implemented` |
+| 3 | Predictive Intelligence Engine | `cif.predictive_engine` | `/api/v1/predictive` | Predictive Branch | `implemented` |
+| 4 | Causal Knowledge and Discovery Engine | `cif.causal_discovery` | `/api/v1/causal-discovery` | Causal Branch | `implemented` |
+| 5 | Causal Graph / Structural Causal Model | `cif.causal_discovery` | `/api/v1/causal-discovery` | Causal Branch | `implemented` |
+| 6 | Causal Identification | `cif.causal_identification` | `/api/v1/causal-identification` | Causal Branch | `implemented` |
+| 7 | Causal Effect Estimation | `cif.causal_estimation` | `/api/v1/causal-estimation` | Causal Branch | `implemented` |
+| 8 | Counterfactual and Intervention Engine | `cif.counterfactual_engine` | `/api/v1/counterfactual` | Causal Branch | `implemented` |
+| 9 | Explainability Engine | `cif.explainability` | `/api/v1/explainability` | Integration & Evaluation | `implemented` |
+| 10 | Reliability and Uncertainty Evaluation | `cif.reliability` | `/api/v1/reliability` | Integration & Evaluation | `implemented` |
+| 11 | Evidence and Robustness Check | `cif.evidence_check` | `/api/v1/evidence` | Integration & Evaluation | `implemented` |
+| 12 | Decision Intelligence Engine | `cif.decision_engine` | `/api/v1/decisions` | Decision Layer | `implemented` |
+| 13 | Abstain / Request More Evidence | `cif.abstention` | `/api/v1/abstention` | Mandatory Safety Gate | `implemented` |
+| 14 | Explainable Decision Recommendations | `cif.recommendations` | `/api/v1/recommendations` | Decision Output | `implemented` |
+| 15 | Human Feedback and Monitoring | `cif.monitoring` | `/api/v1/monitoring` | Feedback & Monitoring | `implemented` |
 
 ---
 
@@ -77,55 +77,47 @@ After **Stage 2 (Data Quality and Preprocessing)** audits missingness, validity 
 1. **Predictive Branch (Stage 3 — Predictive Intelligence Engine):**
    - Estimates conditional outcome distributions $P(Y \mid X)$ and baseline risk trajectories.
    - Outputs are permanently bound to `EpistemicStatus.ASSOCIATIONAL_ONLY` with `causal_interpretation_allowed = False`.
-   - Useful for risk stratification, triage context, and nuisance estimation—**never** sufficient on its own to justify an intervention.
+   - Useful for risk stratification, triage context, and calibration monitoring—**never** sufficient on its own to justify an intervention.
 
 2. **Causal Branch (Stages 4–8):**
-   - **Stage 4 (Causal Knowledge & Discovery):** Synthesizes domain expert priors, literature constraints, and structure-learning algorithms while tracking equivalence classes.
-   - **Stage 5 (Causal Graph / SCM):** Formalizes observed nodes, latent confounders, directed/bidirected edges, and declared `CausalAssumption` records.
-   - **Stage 6 (Causal Identification):** Applies backdoor, front-door, instrumental variable, or general do-calculus criteria to determine whether the target estimand (e.g., ATE, ATT, CATE) is formally identifiable.
-   - **Stage 7 (Causal Effect Estimation):** Estimates identified causal effects using estimators such as AIPW / Doubly Robust, Double/Debiased ML, or causal forests—strictly conditioned on Stage 6 identification.
-   - **Stage 8 (Counterfactual & Intervention Engine):** Evaluates candidate `do(T=t)` policies and individual counterfactual recourse while respecting domain-adapter prohibited interventions.
+   - **Stages 4–5 (Causal Knowledge, Discovery & Candidate Graphs):** Combines domain constraints with PC and GES discovery, bootstrap edge stability (explicitly distinguished from causal probability), and undirected CPDAG preservation.
+   - **Stage 6 (Causal Identification):** Applies backdoor, frontdoor, and instrumental-variable eligibility checks and adjustment-set enumeration without silently orienting CPDAGs.
+   - **Stage 7 (Causal Effect Estimation):** Estimates ATE/ATT with G-computation, IPTW, Propensity Score Matching, AIPW, and Linear Adjustment, plus covariate balance, propensity overlap, and effective sample size diagnostics.
+   - **Stage 8 (Counterfactual & Intervention Engine):** Fits linear additive-noise structural causal models, executes `do(T=t)` population interventions, and performs Abduction–Action–Prediction individual counterfactual reasoning.
 
 ---
 
-## 4. Integration Points
+## 4. Integration & Evaluation Layer (Stages 9–11)
 
-The two branches reconverge across four tightly governed integration stages:
-
-- **Stage 9 (Explainability Engine):** Combines associational feature attributions (from Stage 3) with structural causal pathways and counterfactual recourse (from Stages 7–8), labeling each component with its epistemic provenance so users never conflate predictive importance with causal leverage.
-- **Stage 10 (Reliability and Uncertainty Evaluation):** Synthesizes predictive calibration error, epistemic/aleatoric uncertainty intervals, effective sample size, and causal positivity/overlap scores into a unified `UncertaintyInformation` contract.
-- **Stage 11 (Evidence and Robustness Check):** Executes identification verification, placebo/refutation tests, and unobserved-confounding sensitivity bounds (e.g., Rosenbaum $\Gamma$ / E-values) to emit a binary sufficiency gate (`EvidenceAssessment.evidence_sufficient`).
-- **Stage 12 (Decision Intelligence Engine):** Integrates explanations, uncertainty, domain stakes, and the Stage 11 evidence gate to route deterministically between Stage 13 and Stage 14.
+- **Stage 9 (Explainability Engine):** Produces predictive feature attributions (SHAP/permutation/coefficients) strictly separated from causal graph, identification, effect, pathway, mediation, intervention, and counterfactual explanations.
+- **Stage 10 (Reliability and Uncertainty Evaluation):** Evaluates predictive calibration, 7-way uncertainty decomposition (statistical, model, data, identification, structural, methodological, distribution-shift), causal/SCM/counterfactual reliability gates, and dataset distribution shift (PSI, Wasserstein, SMD, missingness delta).
+- **Stage 11 (Evidence and Robustness Check):** Executes causal refutation tests (random common cause, placebo treatment/outcome, subsample & bootstrap stability), unmeasured confounding sensitivity (partial $R^2$/tipping point, E-values, Rosenbaum bounds for matched designs), alternative adjustment-set checks, estimator comparisons, and graph-orientation robustness.
 
 ---
 
-## 5. Insufficient-Evidence Pathway (Stage 12 → Stage 13)
+## 5. Decision Layer & Mandatory Abstention Gate (Stages 12–14)
 
-A defining architectural property of CIF is **mandatory epistemic abstention**:
-
-- Whenever `evidence_assessment.evidence_sufficient` is `False` (for example: non-identifiable estimand in Stage 6, positivity/overlap violation in Stage 10, refutation failure in Stage 11, or unresolved high missingness in Stage 2), Stage 12 routes to **Stage 13: Abstain / Request More Evidence**.
-- This invariant is enforced directly at the Pydantic contract level (`DecisionRecommendation`): attempting to construct a `RECOMMEND` pathway or populate `recommended_action` when `evidence_sufficient=False` raises a schema validation error.
-- Stage 13 produces structured `AbstentionReason` records specifying which evidence, covariates, or experimental designs are needed before an intervention can be safely recommended.
+- **Stage 12 (`cif.decision_engine`):** Evaluates candidate interventions against an explicit baseline (`no_intervention`) using upstream causal artifacts, explicit cost provenance (`measured`, `user_supplied_estimate`, `hypothetical_assumption`, `unavailable`), linear/weighted/cost-benefit/MCDA utilities (with criterion weight sensitivity analysis), uncertainty propagation, risk assessment, and constrained optimization (`maximize_expected_utility`, `maximize_mcda_score`, `minimize_expected_cost_under_benefit_constraint`, `maximize_benefit_under_budget_constraint`). Infeasible problems raise `HTTP 422 DECISION_REFUSED` rather than silently relaxing constraints.
+- **Stage 13 (`cif.abstention`):** Enforces 8 configurable safety gates across identification, reliability, evidence robustness, cost/input completeness, extrapolation/support, risk thresholds, utility ambiguity, and domain governance. Emits a deterministic worst-case status from 8 canonical states (`recommendation_permitted`, `recommendation_permitted_with_caveats`, `abstain_insufficient_identification`, `abstain_reliability_failure`, `abstain_evidence_failure`, `abstain_unsafe_decision`, `abstain_missing_information`, `abstain_infeasible_constraints`) alongside actionable `EvidenceRequest` records.
+- **Stage 14 (`cif.recommendations`):** Hard-gated by Stage 13 (`AbstentionBlockedError` -> `HTTP 422 RECOMMENDATION_BLOCKED_BY_ABSTENTION` if Stage 13 is not cleared). Produces a 10-point structured explanation (`RecommendationExplanation`), explicit `EvidenceLinkEntry` records tracing back to Stages 6–13, tradeoff tables, and strict separation of causal evidence vs. stakeholder value judgments.
 
 ---
 
-## 6. Closed Feedback Loop (Stage 15 → Stage 2)
+## 6. Human Feedback, Monitoring & Controlled Closed Loop (Stage 15 → Stage 2)
 
-Both Stage 13 (Abstain) and Stage 14 (Explainable Decision Recommendations) feed into **Stage 15: Human Feedback and Monitoring**, which maintains a formal closed feedback loop back to **Stage 2: Data Quality and Preprocessing**:
-
-- Captures domain expert reviews, overrides, post-decision real-world outcomes, and unresolved abstention tickets.
-- Detects covariate shift, concept/mechanism drift, emerging missingness spikes, and assumption violations.
-- Emits structured feedback signals into Stage 2 to trigger data-quality re-audits, missingness policy reviews, and downstream re-identification rather than allowing silent model degradation.
+- **Immutable Recommendations & Raw Data:** Recording human feedback (`accepted`, `rejected`, `modified`, `deferred`, `escalated`) never mutates original Stage 14 artifacts (`experiments/runs/recommendations/<id>/result.json`). Outdated status after reassessment is overlaid dynamically from immutable Stage 15 reassessment artifacts.
+- **Monitoring & Alerts:** Logs post-decision observed outcomes (clearly distinguished from causal effects), delegates distribution-shift monitoring directly to Stage 10 `ReliabilityService.evaluate_distribution_shift`, monitors predictive performance drift, and emits structured alerts (`low`, `moderate`, `high`, `critical`).
+- **Stage 15 → Stage 2 Feedback Signal:** Reassessment emits a `Stage2FeedbackSignal` (`mutates_raw_data=False`, `requires_human_approval_for_reprocessing=True`) recommending explicit data quality re-audits, missingness review, or downstream re-identification/re-estimation without silent retraining or raw dataset modification.
 
 ---
 
 ## 7. Multi-Domain Adapter Architecture
 
-Core pipeline modules never branch on domain names (`if domain == "healthcare"` is prohibited in core modules). Instead, domain-specific requirements are encapsulated in `backend/cif/domain_adapters/`:
+Core pipeline modules never branch on domain names (`if domain == "healthcare"` is prohibited in core modules). Domain-specific rules, decision stakes, regulatory context, and prohibited interventions live in `backend/cif/domain_adapters/`:
 
 - `DomainAdapter` (abstract base interface)
 - `HealthcareDomainAdapter`
 - `EducationDomainAdapter`
 - `FinanceDomainAdapter`
 - `BusinessDomainAdapter`
-- `DomainAdapterRegistry` (supports adding new domains without modifying core packages)
+- `DomainAdapterRegistry`

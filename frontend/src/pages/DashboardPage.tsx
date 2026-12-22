@@ -1,262 +1,468 @@
-import { Activity, Database, FlaskConical, GitBranch, Layers, ShieldAlert } from 'lucide-react';
-import { StatusBadge } from '../components/StatusBadge';
+import { type CSSProperties, useMemo } from 'react';
+import {
+  ArrowRight,
+  BrainCircuit,
+  CheckCircle2,
+  ChevronDown,
+  ClipboardCheck,
+  Database,
+  GitBranch,
+  Network,
+  Scale,
+  ShieldCheck,
+  Sparkles,
+  Upload,
+} from 'lucide-react';
+import { CifAnimatedLogoSvg } from '../components/CifAnimatedLogo';
+import { detectReducedMotion } from '../components/WelcomeSplash';
 import type {
-  ContractSchemasSummary,
+  AbstentionSummary,
+  CounterfactualRunSummary,
   DatasetMetadata,
+  DecisionSummary,
+  DiscoveryResultRecord,
   DomainAdapterSummary,
   DomainType,
+  EstimationResultRecord,
+  EvidenceSummary,
   ExperimentRecord,
+  ExplanationSummary,
   HealthResponse,
-  PipelineStageDescriptor,
+  HumanFeedbackRecord,
+  IdentificationResultRecord,
+  MonitoringAlertRecord,
+  MonitoringRunResultRecord,
+  RecommendationSummary,
+  ReliabilitySummary,
+  SCMModelRecord,
+  TrainedModelMetadata,
 } from '../types/cif';
 
 export type NavPageId =
   | 'dashboard'
+  | 'data_intelligence'
+  | 'predictive_causal'
+  | 'causal_discovery_identification'
+  | 'effect_counterfactuals'
+  | 'explainability_reliability'
+  | 'evidence_robustness'
+  | 'decision_recommendations'
+  | 'monitoring_feedback'
   | 'overview'
-  | 'datasets'
   | 'domains'
-  | 'pipeline'
   | 'experiments'
+  | 'pipeline'
   | 'status';
 
 interface DashboardPageProps {
   health: HealthResponse | null;
-  stages: PipelineStageDescriptor[];
   domains: DomainAdapterSummary[];
   datasets: DatasetMetadata[];
-  experiments: ExperimentRecord[];
-  schemas: ContractSchemasSummary | null;
+  experiments?: ExperimentRecord[];
+  models: TrainedModelMetadata[];
+  discoveryResults: DiscoveryResultRecord[];
+  identificationResults: IdentificationResultRecord[];
+  estimationResults: EstimationResultRecord[];
+  scms: SCMModelRecord[];
+  counterfactualRuns: CounterfactualRunSummary[];
+  explanationHistory: ExplanationSummary[];
+  reliabilityHistory: ReliabilitySummary[];
+  evidenceHistory: EvidenceSummary[];
+  decisionHistory: DecisionSummary[];
+  abstentionHistory: AbstentionSummary[];
+  recommendationHistory: RecommendationSummary[];
+  feedbackList?: HumanFeedbackRecord[];
+  monitoringAlerts: MonitoringAlertRecord[];
+  monitoringEvents?: MonitoringRunResultRecord[];
   selectedDomain: DomainType;
-  onNavigate: (page: NavPageId) => void;
+  loading?: boolean;
+  reducedMotion?: boolean;
+  onNavigate: (page: NavPageId, subTab?: string) => void;
+}
+
+interface WorkspaceCardConfig {
+  id: NavPageId;
+  number: string;
+  stageTag: string;
+  name: string;
+  description: string;
+  icon: typeof Database;
+  accent: string;
+  tint: string;
+  artifactCount: number;
+  artifactUnit: string;
 }
 
 export function DashboardPage({
-  health,
-  stages,
-  domains,
   datasets,
-  experiments,
-  schemas,
+  models,
+  discoveryResults,
+  identificationResults,
+  estimationResults,
+  scms,
+  counterfactualRuns,
+  explanationHistory,
+  reliabilityHistory,
+  evidenceHistory,
+  decisionHistory,
+  abstentionHistory,
+  recommendationHistory,
+  feedbackList = [],
+  monitoringAlerts,
+  monitoringEvents = [],
   selectedDomain,
+  reducedMotion,
   onNavigate,
 }: DashboardPageProps) {
-  const activeDomain = domains.find((d) => d.domain_type === selectedDomain);
+  const effectiveReducedMotion =
+    reducedMotion !== undefined ? reducedMotion : detectReducedMotion();
+
+  const workspaces = useMemo<WorkspaceCardConfig[]>(
+    () => [
+      {
+        id: 'data_intelligence',
+        number: '01',
+        stageTag: 'Stage 01',
+        name: 'Data Intelligence',
+        description:
+          'Ingest datasets with SHA-256 provenance, audit missingness without silent mutation, and run reproducible preprocessing.',
+        icon: Database,
+        accent: '#59171B',
+        tint: '#FDF3E8',
+        artifactCount: datasets.length,
+        artifactUnit: datasets.length === 1 ? 'dataset' : 'datasets',
+      },
+      {
+        id: 'predictive_causal',
+        number: '02',
+        stageTag: 'Stage 02',
+        name: 'Predictive and Causal Intelligence',
+        description:
+          'Train leak-free classification and regression baselines explicitly separated from interventional causal claims.',
+        icon: BrainCircuit,
+        accent: '#4C3B78',
+        tint: '#F3F0FA',
+        artifactCount: models.length,
+        artifactUnit: models.length === 1 ? 'model' : 'models',
+      },
+      {
+        id: 'causal_discovery_identification',
+        number: '03',
+        stageTag: 'Stages 03–04',
+        name: 'Causal Discovery and Identification',
+        description:
+          'Discover candidate causal structures with domain priors and verify backdoor, frontdoor, and IV identifiability.',
+        icon: Network,
+        accent: '#7A2227',
+        tint: '#FCF2EE',
+        artifactCount: discoveryResults.length + identificationResults.length,
+        artifactUnit:
+          discoveryResults.length + identificationResults.length === 1 ? 'artifact' : 'artifacts',
+      },
+      {
+        id: 'effect_counterfactuals',
+        number: '04',
+        stageTag: 'Stage 05',
+        name: 'Effect Estimation and Counterfactual Analysis',
+        description:
+          'Estimate population effects (ATE/ATT), fit Structural Causal Models, and evaluate do-interventions and counterfactuals.',
+        icon: Scale,
+        accent: '#1A6852',
+        tint: '#EBF6F2',
+        artifactCount: estimationResults.length + scms.length + counterfactualRuns.length,
+        artifactUnit:
+          estimationResults.length + scms.length + counterfactualRuns.length === 1
+            ? 'analysis'
+            : 'analyses',
+      },
+      {
+        id: 'explainability_reliability',
+        number: '05',
+        stageTag: 'Stage 06',
+        name: 'Explainability and Reliability',
+        description:
+          'Inspect separated predictive attributions and causal pathways alongside calibration, uncertainty, and shift diagnostics.',
+        icon: Sparkles,
+        accent: '#0F6B6B',
+        tint: '#EDF7F7',
+        artifactCount: explanationHistory.length + reliabilityHistory.length,
+        artifactUnit:
+          explanationHistory.length + reliabilityHistory.length === 1 ? 'audit' : 'audits',
+      },
+      {
+        id: 'evidence_robustness',
+        number: '06',
+        stageTag: 'Stage 06',
+        name: 'Evidence and Robustness',
+        description:
+          'Stress-test causal conclusions via refutation checks, E-values, Rosenbaum bounds, and estimator stability.',
+        icon: ShieldCheck,
+        accent: '#9A5A12',
+        tint: '#FCF4E4',
+        artifactCount: evidenceHistory.length,
+        artifactUnit: evidenceHistory.length === 1 ? 'check' : 'checks',
+      },
+      {
+        id: 'decision_recommendations',
+        number: '07',
+        stageTag: 'Stage 06',
+        name: 'Decision Intelligence and Recommendations',
+        description:
+          'Compare intervention alternatives under explicit costs and constraints, enforce abstention gates, and issue recommendations.',
+        icon: CheckCircle2,
+        accent: '#8E1F34',
+        tint: '#FCF0F3',
+        artifactCount:
+          decisionHistory.length + abstentionHistory.length + recommendationHistory.length,
+        artifactUnit:
+          decisionHistory.length + abstentionHistory.length + recommendationHistory.length === 1
+            ? 'record'
+            : 'records',
+      },
+      {
+        id: 'monitoring_feedback',
+        number: '08',
+        stageTag: 'Stage 06 → 01',
+        name: 'Monitoring and Human Feedback',
+        description:
+          'Record immutable human reviews, monitor post-decision outcomes and drift, and trigger human-approved reassessments.',
+        icon: ClipboardCheck,
+        accent: '#6B3A2C',
+        tint: '#F8F1EC',
+        artifactCount: feedbackList.length + monitoringAlerts.length + monitoringEvents.length,
+        artifactUnit:
+          feedbackList.length + monitoringAlerts.length + monitoringEvents.length === 1
+            ? 'event'
+            : 'events',
+      },
+    ],
+    [
+      datasets.length,
+      models.length,
+      discoveryResults.length,
+      identificationResults.length,
+      estimationResults.length,
+      scms.length,
+      counterfactualRuns.length,
+      explanationHistory.length,
+      reliabilityHistory.length,
+      evidenceHistory.length,
+      decisionHistory.length,
+      abstentionHistory.length,
+      recommendationHistory.length,
+      feedbackList.length,
+      monitoringAlerts.length,
+      monitoringEvents.length,
+    ]
+  );
+
+  const activeWorkspaceCount = workspaces.filter((w) => w.artifactCount > 0).length;
+
+  const primaryNextAction: {
+    label: string;
+    target: NavPageId;
+    subTab?: string;
+    helper: string;
+  } =
+    datasets.length === 0
+      ? {
+          label: 'Upload a Dataset',
+          target: 'data_intelligence',
+          helper:
+            'Start by uploading a dataset to explore causal structure, interventions, and reliable decisions.',
+        }
+      : discoveryResults.length === 0
+        ? {
+            label: 'Discover Causal Structure',
+            target: 'causal_discovery_identification',
+            subTab: 'discovery',
+            helper:
+              'Your dataset is ready. Explore candidate causal graphs or build a predictive baseline.',
+          }
+        : estimationResults.length === 0
+          ? {
+              label: 'Estimate Causal Effects',
+              target: 'effect_counterfactuals',
+              subTab: 'estimation',
+              helper:
+                'Continue from your candidate graph to identify and estimate causal effects.',
+            }
+          : {
+              label: 'Review Decisions & Recommendations',
+              target: 'decision_recommendations',
+              subTab: 'decisions',
+              helper:
+                'Compare intervention options, evaluate safety gates, or review recent recommendations.',
+            };
+
+  const handleScrollToWorkspaces = () => {
+    const el = document.getElementById('cif-dashboard-workspaces');
+    el?.scrollIntoView({ behavior: effectiveReducedMotion ? 'auto' : 'smooth', block: 'start' });
+  };
 
   return (
-    <>
-      <div className="cif-page-header">
-        <div>
-          <h2>Research Workbench Dashboard</h2>
-          <p>
-            <strong>Beyond Predictive Analytics:</strong> A Causal Intelligence Framework for Reliable
-            and Explainable AI-Driven Decision Science. Phase 1 establishes typed data contracts,
-            decoupled domain adapters, and the 15-stage modular architecture.
-          </p>
-        </div>
-        <StatusBadge status={health ? 'online' : 'offline'} />
-      </div>
+    <div className="cif-dash-minimal">
+      {/* 1. Full-Viewport Dark Burgundy Opening Hero */}
+      <section
+        className="cif-hero cif-hero-fullscreen"
+        aria-label="Causal Intelligence Framework Welcome"
+      >
+        <span className="cif-obs-reticle tl" aria-hidden="true" />
+        <span className="cif-obs-reticle tr" aria-hidden="true" />
+        <span className="cif-obs-reticle bl" aria-hidden="true" />
+        <span className="cif-obs-reticle br" aria-hidden="true" />
 
-      <div className="cif-banner cif-banner-warning">
-        <ShieldAlert size={20} style={{ color: '#fbbf24', flexShrink: 0, marginTop: '2px' }} />
-        <div>
-          <strong>Phase 1 Scientific Integrity Notice:</strong> Core causal discovery, identification,
-          estimation, counterfactual, and decision algorithms are intentionally registered as{' '}
-          <span className="cif-mono">interface_only</span> placeholders. No empirical results, accuracy
-          scores, or causal effect estimates are fabricated or displayed.
-        </div>
-      </div>
+        <div className="cif-hero-minimal-grid">
+          <div className="cif-hero-copy">
+            <div className="cif-hero-kicker">
+              <span>CIF</span>
+              <span className="cif-hero-kicker-sep" aria-hidden="true">
+                /
+              </span>
+              <span>Causal Observatory</span>
+              <span className="cif-hero-kicker-sep" aria-hidden="true">
+                /
+              </span>
+              <span>{selectedDomain}</span>
+            </div>
+            <h2>Causal Intelligence Framework</h2>
+            <p className="cif-hero-tagline">
+              Beyond prediction. Towards understanding causes, interventions and reliable decisions.
+            </p>
+            <p className="cif-hero-sub">{primaryNextAction.helper}</p>
 
-      <div className="cif-grid cif-grid-4">
-        <div
-          className="cif-card cif-card-interactive"
-          onClick={() => onNavigate('pipeline')}
-          role="button"
-          tabIndex={0}
-          onKeyDown={(e) => e.key === 'Enter' && onNavigate('pipeline')}
-        >
-          <div className="cif-kpi-label">Canonical Pipeline Stages</div>
-          <div className="cif-kpi-value">{stages.length} / 15</div>
-          <div className="cif-kpi-sub">
-            {health?.algorithms_implemented_count ?? 0} algorithms implemented (Phase 1)
-          </div>
-        </div>
+            <div className="cif-hero-actions">
+              <button
+                type="button"
+                className="cif-btn-blush"
+                onClick={() => onNavigate(primaryNextAction.target, primaryNextAction.subTab)}
+              >
+                {datasets.length === 0 ? (
+                  <Upload size={14} aria-hidden="true" />
+                ) : (
+                  <ArrowRight size={14} aria-hidden="true" />
+                )}
+                <span>{primaryNextAction.label}</span>
+              </button>
 
-        <div
-          className="cif-card cif-card-interactive"
-          onClick={() => onNavigate('domains')}
-          role="button"
-          tabIndex={0}
-          onKeyDown={(e) => e.key === 'Enter' && onNavigate('domains')}
-        >
-          <div className="cif-kpi-label">Registered Domain Adapters</div>
-          <div className="cif-kpi-value">{domains.length}</div>
-          <div className="cif-kpi-sub">
-            Active lens: <span className="cif-mono">{selectedDomain}</span>
-          </div>
-        </div>
-
-        <div
-          className="cif-card cif-card-interactive"
-          onClick={() => onNavigate('datasets')}
-          role="button"
-          tabIndex={0}
-          onKeyDown={(e) => e.key === 'Enter' && onNavigate('datasets')}
-        >
-          <div className="cif-kpi-label">Registered Dataset Schemas</div>
-          <div className="cif-kpi-value">{datasets.length}</div>
-          <div className="cif-kpi-sub">
-            {schemas ? `${schemas.count} core Pydantic contracts active` : 'Validated via /api/v1'}
-          </div>
-        </div>
-
-        <div
-          className="cif-card cif-card-interactive"
-          onClick={() => onNavigate('experiments')}
-          role="button"
-          tabIndex={0}
-          onKeyDown={(e) => e.key === 'Enter' && onNavigate('experiments')}
-        >
-          <div className="cif-kpi-label">Experiment Configurations</div>
-          <div className="cif-kpi-value">{experiments.length}</div>
-          <div className="cif-kpi-sub">0 executed runs (Phase 2+ execution)</div>
-        </div>
-      </div>
-
-      <div className="cif-grid cif-grid-2">
-        <div className="cif-card">
-          <h3>Architectural Guardrails Enforced in Phase 1</h3>
-          <ul className="cif-list">
-            <li>
-              <strong>Association ≠ Causation:</strong> <span className="cif-mono">PredictionResult</span>{' '}
-              schemas are strictly locked to <span className="cif-mono">associational_only</span> with{' '}
-              <span className="cif-mono">causal_interpretation_allowed = false</span>.
-            </li>
-            <li>
-              <strong>No Silent Data Replacement:</strong> All dataset and estimation contracts require an
-              explicit <span className="cif-mono">MissingDataPolicy</span> (silent imputation is excluded).
-            </li>
-            <li>
-              <strong>Mandatory Abstention Pathway:</strong> <span className="cif-mono">DecisionRecommendation</span>{' '}
-              validation rejects action recommendations whenever <span className="cif-mono">evidence_sufficient</span>{' '}
-              is false, routing to Stage 13 (Abstain / Request More Evidence).
-            </li>
-            <li>
-              <strong>Closed-Loop Monitoring:</strong> Stage 15 (Human Feedback &amp; Monitoring) connects
-              directly back to Stage 2 (Data Quality &amp; Preprocessing).
-            </li>
-          </ul>
-        </div>
-
-        <div className="cif-card">
-          <h3>Active Domain Context: {activeDomain?.display_name ?? selectedDomain}</h3>
-          {activeDomain ? (
-            <>
-              <p style={{ color: 'var(--text-secondary)', fontSize: '0.88rem', lineHeight: 1.5 }}>
-                {activeDomain.description}
-              </p>
-              <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginTop: '0.75rem' }}>
-                <span className="cif-badge cif-badge-blue">
-                  Stakes: {activeDomain.decision_stakes}
-                </span>
-                <span className="cif-badge cif-badge-amber">
-                  {activeDomain.default_assumptions.length} Default Assumptions
-                </span>
-                <span className="cif-badge cif-badge-rose">
-                  {activeDomain.prohibited_interventions.length} Prohibited Interventions
-                </span>
-              </div>
-              <div style={{ marginTop: '1rem' }}>
+              {datasets.length > 0 ? (
                 <button
                   type="button"
-                  className="cif-btn cif-btn-secondary"
-                  onClick={() => onNavigate('domains')}
+                  className="cif-btn-hero-ghost"
+                  onClick={() => onNavigate('data_intelligence')}
                 >
-                  <Layers size={15} /> Switch or Inspect Domain Adapters
+                  <Upload size={14} aria-hidden="true" />
+                  <span>Upload Dataset</span>
                 </button>
-              </div>
-            </>
-          ) : (
-            <p style={{ color: 'var(--text-muted)', fontSize: '0.88rem' }}>
-              Connect to the backend API to inspect live domain adapter governance profiles.
-            </p>
-          )}
-        </div>
-      </div>
+              ) : (
+                <button
+                  type="button"
+                  className="cif-btn-hero-ghost"
+                  onClick={() => onNavigate('pipeline')}
+                >
+                  <GitBranch size={14} aria-hidden="true" />
+                  <span>Inspect 15-Stage Map</span>
+                </button>
+              )}
+            </div>
+          </div>
 
-      <div className="cif-card">
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem' }}>
-          <h3 style={{ margin: 0 }}>CIF 15-Stage Pipeline Readiness Matrix</h3>
-          <button
-            type="button"
-            className="cif-btn cif-btn-secondary"
-            onClick={() => onNavigate('pipeline')}
+          <div
+            className="cif-hero-emblem"
+            data-testid="hero-cif-logo"
+            data-reduced-motion={effectiveReducedMotion ? 'true' : 'false'}
+            aria-hidden="true"
           >
-            <GitBranch size={15} /> Open Interactive Architecture Graph
-          </button>
+            <div className="cif-hero-logo-stage">
+              <CifAnimatedLogoSvg
+                activeStepIndex="all"
+                reducedMotion={effectiveReducedMotion}
+                syncToSharedTimeline
+              />
+            </div>
+            <div className="cif-hero-constellation-caption">
+              {activeWorkspaceCount > 0
+                ? `Observatory · ${activeWorkspaceCount}/8 Active Workspaces`
+                : 'Observatory Standby · Awaiting Dataset'}
+            </div>
+          </div>
         </div>
-        <div className="cif-table-wrap">
-          <table className="cif-table">
-            <thead>
-              <tr>
-                <th>Stage</th>
-                <th>Pipeline Component</th>
-                <th>Backend Module</th>
-                <th>Status</th>
-                <th>Planned Phase</th>
-              </tr>
-            </thead>
-            <tbody>
-              {stages.map((stage) => (
-                <tr key={stage.stage_id}>
-                  <td className="cif-mono">#{String(stage.stage_number).padStart(2, '0')}</td>
-                  <td style={{ color: 'var(--text-primary)', fontWeight: 500 }}>{stage.name}</td>
-                  <td className="cif-mono">cif.{stage.backend_module}</td>
-                  <td>
-                    <StatusBadge status={stage.status} />
-                  </td>
-                  <td className="cif-mono">{stage.planned_phase}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
 
-      <div className="cif-grid cif-grid-3">
-        <div className="cif-card">
-          <h3 style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
-            <Database size={16} color="#38bdf8" /> Dataset Schemas
-          </h3>
-          <p style={{ color: 'var(--text-secondary)', fontSize: '0.85rem' }}>
-            Validate and register typed dataset metadata contracts without fabricating raw records.
-          </p>
-          <button type="button" className="cif-btn cif-btn-secondary" onClick={() => onNavigate('datasets')}>
-            Manage Dataset Contracts
-          </button>
+        <button
+          type="button"
+          className="cif-hero-scroll-cue"
+          onClick={handleScrollToWorkspaces}
+          aria-label="Scroll to CIF Workspaces"
+        >
+          <span>Explore Workspaces</span>
+          <ChevronDown size={14} className="cif-hero-scroll-chevron" aria-hidden="true" />
+        </button>
+      </section>
+
+      {/* 2. Eight CIF Capability Workspaces — First and Only Main Content Section Below Hero */}
+      <section
+        id="cif-dashboard-workspaces"
+        className="cif-workspaces-section"
+        aria-label="CIF Capability Workspaces"
+      >
+        <div className="cif-workspaces-inner">
+          <header className="cif-workspaces-header">
+            <div>
+              <div className="cif-band-eyebrow">Causal Observatory · Modules 01–08</div>
+              <h3 className="cif-workspaces-title">Eight Capability Workspaces</h3>
+            </div>
+            <p className="cif-workspaces-subtitle">
+              Select a workspace to launch its analytical module across the 15-stage causal intelligence pipeline.
+            </p>
+          </header>
+
+          <div className="cif-workspaces-grid">
+            {workspaces.map((ws) => {
+              const Icon = ws.icon;
+              const cardStyle = {
+                '--ws-accent': ws.accent,
+                '--ws-tint': ws.tint,
+              } as CSSProperties;
+
+              return (
+                <button
+                  key={ws.id}
+                  type="button"
+                  className="cif-workspace-card"
+                  style={cardStyle}
+                  onClick={() => onNavigate(ws.id)}
+                >
+                  <div className="cif-workspace-card-top">
+                    <span className="cif-workspace-icon-box" aria-hidden="true">
+                      <Icon size={18} />
+                    </span>
+                    <div className="cif-workspace-meta-col">
+                      <span className="cif-workspace-number">{ws.number}</span>
+                      <span className="cif-workspace-stage">{ws.stageTag}</span>
+                    </div>
+                  </div>
+
+                  <div className="cif-workspace-card-body">
+                    <h4>{ws.name}</h4>
+                    <p>{ws.description}</p>
+                  </div>
+
+                  <div className="cif-workspace-card-footer">
+                    <span className="cif-workspace-open">
+                      Open Workspace <ArrowRight size={13} aria-hidden="true" />
+                    </span>
+                    {ws.artifactCount > 0 && (
+                      <span className="cif-workspace-count">
+                        {ws.artifactCount} {ws.artifactUnit}
+                      </span>
+                    )}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
         </div>
-        <div className="cif-card">
-          <h3 style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
-            <FlaskConical size={16} color="#38bdf8" /> Experiment Registry
-          </h3>
-          <p style={{ color: 'var(--text-secondary)', fontSize: '0.85rem' }}>
-            Register reproducible seeds, hypotheses, and YAML configurations for Phase 2+ execution.
-          </p>
-          <button type="button" className="cif-btn cif-btn-secondary" onClick={() => onNavigate('experiments')}>
-            Open Experiment Registry
-          </button>
-        </div>
-        <div className="cif-card">
-          <h3 style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
-            <Activity size={16} color="#38bdf8" /> System Diagnostics
-          </h3>
-          <p style={{ color: 'var(--text-secondary)', fontSize: '0.85rem' }}>
-            Inspect API health, OpenAPI specs, and test HTTP 501 placeholder guardrails live.
-          </p>
-          <button type="button" className="cif-btn cif-btn-secondary" onClick={() => onNavigate('status')}>
-            Inspect System Status
-          </button>
-        </div>
-      </div>
-    </>
+      </section>
+    </div>
   );
 }

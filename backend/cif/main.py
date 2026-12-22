@@ -26,7 +26,24 @@ def create_app(
 ) -> FastAPI:
     """Application factory producing a configured, testable CIF FastAPI instance."""
     resolved_settings = settings or get_settings()
-    resolved_registry = registry or create_default_registry()
+    resolved_registry = registry or create_default_registry(
+        raw_storage_dir=resolved_settings.repo_root / "data" / "raw",
+        processed_storage_dir=resolved_settings.repo_root / "data" / "processed",
+        models_storage_dir=resolved_settings.repo_root / "models",
+        discovery_storage_dir=resolved_settings.repo_root / "experiments" / "runs" / "causal_discovery",
+        identification_storage_dir=resolved_settings.repo_root / "experiments" / "runs" / "causal_identification",
+        estimation_storage_dir=resolved_settings.repo_root / "experiments" / "runs" / "causal_estimation",
+        counterfactual_storage_dir=resolved_settings.repo_root / "experiments" / "runs" / "counterfactual",
+        explainability_storage_dir=resolved_settings.repo_root / "experiments" / "runs" / "explainability",
+        reliability_storage_dir=resolved_settings.repo_root / "experiments" / "runs" / "reliability",
+        evidence_storage_dir=resolved_settings.repo_root / "experiments" / "runs" / "evidence",
+        decisions_storage_dir=resolved_settings.repo_root / "experiments" / "runs" / "decisions",
+        abstention_storage_dir=resolved_settings.repo_root / "experiments" / "runs" / "abstention",
+        recommendations_storage_dir=resolved_settings.repo_root / "experiments" / "runs" / "recommendations",
+        monitoring_storage_dir=resolved_settings.repo_root / "experiments" / "runs" / "monitoring",
+        max_upload_size_bytes=resolved_settings.max_upload_size_bytes,
+        allowed_upload_extensions=resolved_settings.allowed_upload_extensions,
+    )
 
     configure_logging(
         level=resolved_settings.log_level,
@@ -139,9 +156,11 @@ def create_app(
             api_version=resolved_settings.api_version,
             environment=resolved_settings.environment,
             pipeline_stages_registered=len(resolved_registry.stages),
+            pipeline_stages_implemented_count=resolved_registry.implemented_stages_count(),
             backend_modules_registered=len(resolved_registry.modules),
             domains_registered=resolved_registry.domains.registered_domains(),
             algorithms_implemented_count=resolved_registry.implemented_algorithms_count(),
+            implemented_algorithms_by_stage=resolved_registry.implemented_algorithms_breakdown(),
         )
 
     return app
