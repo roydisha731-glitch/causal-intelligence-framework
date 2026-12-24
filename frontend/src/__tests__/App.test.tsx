@@ -262,7 +262,7 @@ describe('CIF Unified Platform App', () => {
 
     // Clicking a workspace card opens its existing functional module
     await user.click(within(workspacesRegion).getByRole('button', { name: /Causal Discovery and Identification/i }));
-    expect(screen.getByText('Causal Knowledge & Discovery Workspace')).toBeInTheDocument();
+    expect(await screen.findByText('Causal Knowledge & Discovery Workspace')).toBeInTheDocument();
   });
 
   it('supports compact slide-over navigation menu and navigates cleanly across all 8 capabilities and secondary governance views without replaying welcome', async () => {
@@ -282,45 +282,45 @@ describe('CIF Unified Platform App', () => {
 
     // 1. Data Intelligence
     await openNavAndClick('Data Intelligence');
-    expect(screen.getByText('Upload Dataset (CSV / Excel / JSON)')).toBeInTheDocument();
+    expect(await screen.findByText('Upload Dataset (CSV / Excel / JSON)')).toBeInTheDocument();
 
     // 2. Predictive & Causal Intelligence
     await openNavAndClick('Predictive & Causal Intelligence');
-    expect(screen.getByRole('heading', { name: /Predictive & Causal Intelligence/i })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: /Predictive & Causal Intelligence/i })).toBeInTheDocument();
 
     // 3. Causal Discovery & Identification (both integrated tabs)
     await openNavAndClick('Causal Discovery & Identification');
-    expect(screen.getByText('Causal Knowledge & Discovery Workspace')).toBeInTheDocument();
+    expect(await screen.findByText('Causal Knowledge & Discovery Workspace')).toBeInTheDocument();
     await user.click(screen.getByRole('tab', { name: /Causal Identification/i }));
-    expect(screen.getByText('Causal Identification Workspace')).toBeInTheDocument();
+    expect(await screen.findByText('Causal Identification Workspace')).toBeInTheDocument();
 
     // 4. Effect Estimation & Counterfactuals (both integrated tabs)
     await openNavAndClick('Effect Estimation & Counterfactuals');
-    expect(screen.getByText('Causal Effect Estimation Workspace')).toBeInTheDocument();
+    expect(await screen.findByText('Causal Effect Estimation Workspace')).toBeInTheDocument();
     await user.click(screen.getByRole('tab', { name: /SCM, Interventions & Counterfactuals/i }));
-    expect(screen.getByText('Counterfactual & Intervention Workspace')).toBeInTheDocument();
+    expect(await screen.findByText('Counterfactual & Intervention Workspace')).toBeInTheDocument();
 
     // 5. Explainability & Reliability (both integrated tabs)
     await openNavAndClick('Explainability & Reliability');
-    expect(screen.getByText('Explainability Engine')).toBeInTheDocument();
+    expect(await screen.findByText('Explainability Engine')).toBeInTheDocument();
     await user.click(screen.getByRole('tab', { name: /Reliability, Calibration & Shift/i }));
-    expect(screen.getByText('Reliability & Uncertainty Evaluation')).toBeInTheDocument();
+    expect(await screen.findByText('Reliability & Uncertainty Evaluation')).toBeInTheDocument();
 
     // 6. Evidence & Robustness
     await openNavAndClick('Evidence & Robustness');
-    expect(screen.getByRole('heading', { name: 'Evidence & Robustness' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Evidence & Robustness' })).toBeInTheDocument();
 
     // 7. Decision Intelligence & Recommendations (all 3 integrated tabs: Decision, Abstention, Recommendations)
     await openNavAndClick('Decision Intelligence & Recommendations');
-    expect(screen.getByText('Decision Intelligence & Option Evaluation')).toBeInTheDocument();
+    expect(await screen.findByText('Decision Intelligence & Option Evaluation')).toBeInTheDocument();
     await user.click(screen.getByRole('tab', { name: /Abstention & Evidence Gates/i }));
-    expect(screen.getByText('Abstention & Evidence Sufficiency Gates')).toBeInTheDocument();
+    expect(await screen.findByText('Abstention & Evidence Sufficiency Gates')).toBeInTheDocument();
     await user.click(screen.getByRole('tab', { name: /Explainable Recommendations/i }));
-    expect(screen.getByText('Explainable Decision Recommendations')).toBeInTheDocument();
+    expect(await screen.findByText('Explainable Decision Recommendations')).toBeInTheDocument();
 
     // 8. Monitoring & Human Feedback
     await openNavAndClick('Monitoring & Human Feedback');
-    expect(screen.getByRole('heading', { name: 'Monitoring & Human Feedback' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Monitoring & Human Feedback' })).toBeInTheDocument();
 
     // Secondary Research & Governance views (expandable drawer inside compact menu)
     await user.click(screen.getByRole('button', { name: 'Open navigation menu' }));
@@ -328,20 +328,20 @@ describe('CIF Unified Platform App', () => {
     await user.click(within(navDrawer).getByRole('button', { name: /Research & Governance/i }));
     await user.click(within(navDrawer).getByRole('button', { name: 'Platform Overview' }));
     expect(
-      screen.getByText(/Beyond Predictive Analytics: A Causal Intelligence Framework/i)
+      await screen.findByText(/Beyond Predictive Analytics: A Causal Intelligence Framework/i)
     ).toBeInTheDocument();
 
     await openNavAndClick('Domain Governance');
-    expect(screen.getByText('Education & Learning Interventions')).toBeInTheDocument();
+    expect(await screen.findByText('Education & Learning Interventions')).toBeInTheDocument();
 
     await openNavAndClick('Experiment Provenance');
-    expect(screen.getByText('Register Reproducible Experiment Configuration')).toBeInTheDocument();
+    expect(await screen.findByText('Register Reproducible Experiment Configuration')).toBeInTheDocument();
 
     await openNavAndClick('Technical Architecture');
-    expect(screen.getByText('6-Stage CIF Operational Pipeline Architecture')).toBeInTheDocument();
+    expect(await screen.findByText('6-Stage CIF Operational Pipeline Architecture')).toBeInTheDocument();
 
     await openNavAndClick('System Diagnostics');
-    expect(screen.getByRole('heading', { name: 'System Diagnostics' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'System Diagnostics' })).toBeInTheDocument();
 
     // Welcome splash never replays during navigation
     expect(

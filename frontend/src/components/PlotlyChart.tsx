@@ -37,7 +37,7 @@ export function PlotlyChart({
     }
 
     let resizeObserver: ResizeObserver | null = null;
-    let plotlyRef: typeof import('plotly.js-dist-min').default | null = null;
+    let plotlyRef: typeof import('plotly.js-cartesian-dist-min').default | null = null;
 
     const customXAxis = (layout?.xaxis as Record<string, unknown> | undefined) ?? {};
     const customYAxis = (layout?.yaxis as Record<string, unknown> | undefined) ?? {};
@@ -96,7 +96,7 @@ export function PlotlyChart({
       },
     };
 
-    import('plotly.js-dist-min')
+    import('plotly.js-cartesian-dist-min')
       .then((mod) => {
         if (!active || !node) return;
         const Plotly = mod.default;
@@ -138,7 +138,7 @@ export function PlotlyChart({
             // Ignore cleanup errors
           }
         } else {
-          import('plotly.js-dist-min')
+          import('plotly.js-cartesian-dist-min')
             .then((mod) => mod.default.purge(node))
             .catch(() => undefined);
         }

@@ -29,7 +29,7 @@ export function PlotlyDiagnosticFrame({
       return;
     }
 
-    import('plotly.js-dist-min')
+    import('plotly.js-cartesian-dist-min')
       .then((mod) => {
         if (!active || !node) return;
         const Plotly = mod.default;
@@ -91,7 +91,7 @@ export function PlotlyDiagnosticFrame({
     return () => {
       active = false;
       if (node) {
-        import('plotly.js-dist-min')
+        import('plotly.js-cartesian-dist-min')
           .then((mod) => mod.default.purge(node))
           .catch(() => undefined);
       }

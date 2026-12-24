@@ -7,7 +7,7 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks(id) {
-          if (id.includes('node_modules/plotly.js-dist-min')) {
+          if (id.includes('node_modules/plotly.js-cartesian-dist-min')) {
             return 'plotly-vendor';
           }
           if (id.includes('node_modules/@xyflow/')) {

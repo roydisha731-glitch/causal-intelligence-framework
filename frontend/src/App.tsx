@@ -1,33 +1,80 @@
-import { useCallback, useEffect, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { AuthModal } from './components/AuthModal';
 import { CapabilityWorkspaceShell } from './components/CapabilityWorkspaceShell';
 import { PersistentCifLogo } from './components/CifAnimatedLogo';
 import { Layout } from './components/Layout';
 import { detectReducedMotion, WelcomeSplash } from './components/WelcomeSplash';
-import { AbstentionPage } from './pages/AbstentionPage';
-import { AccessGovernancePage } from './pages/AccessGovernancePage';
-import { AccountSecurityPage } from './pages/AccountSecurityPage';
-import { CausalDiscoveryPage } from './pages/CausalDiscoveryPage';
-import { CausalEstimationPage } from './pages/CausalEstimationPage';
-import { CausalIdentificationPage } from './pages/CausalIdentificationPage';
-import { CounterfactualPage } from './pages/CounterfactualPage';
 import { DashboardPage, type NavPageId } from './pages/DashboardPage';
-import { DatasetsPage } from './pages/DatasetsPage';
-import { DecisionPage } from './pages/DecisionPage';
-import { DomainsPage } from './pages/DomainsPage';
-import { EvidencePage } from './pages/EvidencePage';
-import { ExperimentsPage } from './pages/ExperimentsPage';
-import { ExplainabilityPage } from './pages/ExplainabilityPage';
-import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
-import { MonitoringPage } from './pages/MonitoringPage';
-import { PersonalResultsPage } from './pages/PersonalResultsPage';
-import { PipelineArchitecturePage } from './pages/PipelineArchitecturePage';
-import { PredictivePage } from './pages/PredictivePage';
-import { ProjectOverviewPage } from './pages/ProjectOverviewPage';
-import { RecommendationsPage } from './pages/RecommendationsPage';
-import { ReliabilityPage } from './pages/ReliabilityPage';
-import { SignUpPage } from './pages/SignUpPage';
-import { SystemStatusPage } from './pages/SystemStatusPage';
+
+const AbstentionPage = lazy(() =>
+  import('./pages/AbstentionPage').then((m) => ({ default: m.AbstentionPage }))
+);
+const AccessGovernancePage = lazy(() =>
+  import('./pages/AccessGovernancePage').then((m) => ({ default: m.AccessGovernancePage }))
+);
+const AccountSecurityPage = lazy(() =>
+  import('./pages/AccountSecurityPage').then((m) => ({ default: m.AccountSecurityPage }))
+);
+const CausalDiscoveryPage = lazy(() =>
+  import('./pages/CausalDiscoveryPage').then((m) => ({ default: m.CausalDiscoveryPage }))
+);
+const CausalEstimationPage = lazy(() =>
+  import('./pages/CausalEstimationPage').then((m) => ({ default: m.CausalEstimationPage }))
+);
+const CausalIdentificationPage = lazy(() =>
+  import('./pages/CausalIdentificationPage').then((m) => ({ default: m.CausalIdentificationPage }))
+);
+const CounterfactualPage = lazy(() =>
+  import('./pages/CounterfactualPage').then((m) => ({ default: m.CounterfactualPage }))
+);
+const DatasetsPage = lazy(() =>
+  import('./pages/DatasetsPage').then((m) => ({ default: m.DatasetsPage }))
+);
+const DecisionPage = lazy(() =>
+  import('./pages/DecisionPage').then((m) => ({ default: m.DecisionPage }))
+);
+const DomainsPage = lazy(() =>
+  import('./pages/DomainsPage').then((m) => ({ default: m.DomainsPage }))
+);
+const EvidencePage = lazy(() =>
+  import('./pages/EvidencePage').then((m) => ({ default: m.EvidencePage }))
+);
+const ExperimentsPage = lazy(() =>
+  import('./pages/ExperimentsPage').then((m) => ({ default: m.ExperimentsPage }))
+);
+const ExplainabilityPage = lazy(() =>
+  import('./pages/ExplainabilityPage').then((m) => ({ default: m.ExplainabilityPage }))
+);
+const ForgotPasswordPage = lazy(() =>
+  import('./pages/ForgotPasswordPage').then((m) => ({ default: m.ForgotPasswordPage }))
+);
+const MonitoringPage = lazy(() =>
+  import('./pages/MonitoringPage').then((m) => ({ default: m.MonitoringPage }))
+);
+const PersonalResultsPage = lazy(() =>
+  import('./pages/PersonalResultsPage').then((m) => ({ default: m.PersonalResultsPage }))
+);
+const PipelineArchitecturePage = lazy(() =>
+  import('./pages/PipelineArchitecturePage').then((m) => ({ default: m.PipelineArchitecturePage }))
+);
+const PredictivePage = lazy(() =>
+  import('./pages/PredictivePage').then((m) => ({ default: m.PredictivePage }))
+);
+const ProjectOverviewPage = lazy(() =>
+  import('./pages/ProjectOverviewPage').then((m) => ({ default: m.ProjectOverviewPage }))
+);
+const RecommendationsPage = lazy(() =>
+  import('./pages/RecommendationsPage').then((m) => ({ default: m.RecommendationsPage }))
+);
+const ReliabilityPage = lazy(() =>
+  import('./pages/ReliabilityPage').then((m) => ({ default: m.ReliabilityPage }))
+);
+const SignUpPage = lazy(() =>
+  import('./pages/SignUpPage').then((m) => ({ default: m.SignUpPage }))
+);
+const SystemStatusPage = lazy(() =>
+  import('./pages/SystemStatusPage').then((m) => ({ default: m.SystemStatusPage }))
+);
 import { cifApi } from './services/api';
 import type {
   AbstentionSummary,
@@ -663,6 +710,13 @@ export function App({ initialSkipWelcome = false }: AppProps = {}) {
           />
         )}
 
+        <Suspense
+          fallback={
+            <div className="cif-card" role="status" aria-live="polite" style={{ margin: '1rem 0' }}>
+              Loading CIF workspace module…
+            </div>
+          }
+        >
         {/* 1. Data Intelligence */}
         {activePage === 'data_intelligence' && (
           <DatasetsPage
@@ -1017,6 +1071,7 @@ export function App({ initialSkipWelcome = false }: AppProps = {}) {
             onRefreshAll={loadBackendData}
           />
         )}
+        </Suspense>
       </Layout>
     </>
   );
