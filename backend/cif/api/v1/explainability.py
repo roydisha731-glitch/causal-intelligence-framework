@@ -6,6 +6,13 @@ from fastapi import APIRouter, Depends, Query, status
 
 from cif.api.v1.deps import get_registry
 from cif.core.registry import CIFRegistry
+from cif.security import Principal, SecurityService, get_current_principal, get_security_service
+from cif.security.guards import (
+    assert_can_read_refs,
+    filter_visible_items,
+    guard_demo_execution,
+    register_if_reviewer_sandbox,
+)
 from cif.schemas.explainability import (
     CausalEffectExplanationRequest,
     CausalGraphExplanationRequest,
@@ -63,7 +70,21 @@ def list_explainability_methods(
 def validate_explanation(
     request: ExplanationValidationRequest,
     registry: CIFRegistry = Depends(get_registry),
+    principal: Principal = Depends(get_current_principal),
+    security: SecurityService = Depends(get_security_service),
 ) -> ExplanationValidationReport:
+    assert_can_read_refs(
+        principal,
+        security,
+        [
+            ("model", request.model_id),
+            ("causal_graph", request.graph_id),
+            ("identification", request.identification_id),
+            ("estimation", request.estimation_id),
+            ("scm", request.scm_id),
+            ("counterfactual_run", request.run_id),
+        ],
+    )
     return registry.explainability_service.validate_request(
         request,
         predictive_service=registry.predictive_service,
@@ -83,15 +104,20 @@ def validate_explanation(
 def explain_predictive_global(
     request: PredictiveGlobalExplanationRequest,
     registry: CIFRegistry = Depends(get_registry),
+    principal: Principal = Depends(get_current_principal),
+    security: SecurityService = Depends(get_security_service),
 ) -> ExplanationResultRecord:
-    model_meta = registry.predictive_service.get_model(request.model_id)
-    df, _, _ = registry.get_dataframe(model_meta.dataset_id, model_meta.dataset_version)
-    return registry.explainability_service.explain_predictive_global(
-        request,
-        predictive_service=registry.predictive_service,
-        df=df,
-        dataset_schema_hash=_dataset_schema_hash(registry, model_meta.dataset_id),
-    )
+    with guard_demo_execution(principal, security, refs=[("model", request.model_id)]):
+        model_meta = registry.predictive_service.get_model(request.model_id)
+        df, _, _ = registry.get_dataframe(model_meta.dataset_id, model_meta.dataset_version)
+        rec = registry.explainability_service.explain_predictive_global(
+            request,
+            predictive_service=registry.predictive_service,
+            df=df,
+            dataset_schema_hash=_dataset_schema_hash(registry, model_meta.dataset_id),
+        )
+        register_if_reviewer_sandbox(principal, security, "explanation", rec.explanation_id, registry=registry)
+        return rec
 
 
 @router.post(
@@ -103,15 +129,20 @@ def explain_predictive_global(
 def explain_predictive_local(
     request: PredictiveLocalExplanationRequest,
     registry: CIFRegistry = Depends(get_registry),
+    principal: Principal = Depends(get_current_principal),
+    security: SecurityService = Depends(get_security_service),
 ) -> ExplanationResultRecord:
-    model_meta = registry.predictive_service.get_model(request.model_id)
-    df, _, _ = registry.get_dataframe(model_meta.dataset_id, model_meta.dataset_version)
-    return registry.explainability_service.explain_predictive_local(
-        request,
-        predictive_service=registry.predictive_service,
-        df=df,
-        dataset_schema_hash=_dataset_schema_hash(registry, model_meta.dataset_id),
-    )
+    with guard_demo_execution(principal, security, refs=[("model", request.model_id)]):
+        model_meta = registry.predictive_service.get_model(request.model_id)
+        df, _, _ = registry.get_dataframe(model_meta.dataset_id, model_meta.dataset_version)
+        rec = registry.explainability_service.explain_predictive_local(
+            request,
+            predictive_service=registry.predictive_service,
+            df=df,
+            dataset_schema_hash=_dataset_schema_hash(registry, model_meta.dataset_id),
+        )
+        register_if_reviewer_sandbox(principal, security, "explanation", rec.explanation_id, registry=registry)
+        return rec
 
 
 @router.post(
@@ -122,8 +153,12 @@ def explain_predictive_local(
 def compare_predictive_explanations(
     request: PredictiveComparisonRequest,
     registry: CIFRegistry = Depends(get_registry),
+    principal: Principal = Depends(get_current_principal),
+    security: SecurityService = Depends(get_security_service),
 ) -> PredictiveComparisonReport:
-    return registry.explainability_service.compare_predictive_explanations(request)
+    refs = [("explanation", eid) for eid in request.explanation_ids]
+    with guard_demo_execution(principal, security, refs=refs):
+        return registry.explainability_service.compare_predictive_explanations(request)
 
 
 @router.post(
@@ -135,13 +170,18 @@ def compare_predictive_explanations(
 def explain_causal_graph(
     request: CausalGraphExplanationRequest,
     registry: CIFRegistry = Depends(get_registry),
+    principal: Principal = Depends(get_current_principal),
+    security: SecurityService = Depends(get_security_service),
 ) -> ExplanationResultRecord:
-    graph = registry.causal_discovery_service.get_graph(request.graph_id)
-    return registry.explainability_service.explain_causal_graph(
-        request,
-        discovery_service=registry.causal_discovery_service,
-        dataset_schema_hash=_dataset_schema_hash(registry, graph.dataset_id),
-    )
+    with guard_demo_execution(principal, security, refs=[("causal_graph", request.graph_id)]):
+        graph = registry.causal_discovery_service.get_graph(request.graph_id)
+        rec = registry.explainability_service.explain_causal_graph(
+            request,
+            discovery_service=registry.causal_discovery_service,
+            dataset_schema_hash=_dataset_schema_hash(registry, graph.dataset_id),
+        )
+        register_if_reviewer_sandbox(principal, security, "explanation", rec.explanation_id, registry=registry)
+        return rec
 
 
 @router.post(
@@ -153,11 +193,16 @@ def explain_causal_graph(
 def explain_causal_identification(
     request: CausalIdentificationExplanationRequest,
     registry: CIFRegistry = Depends(get_registry),
+    principal: Principal = Depends(get_current_principal),
+    security: SecurityService = Depends(get_security_service),
 ) -> ExplanationResultRecord:
-    return registry.explainability_service.explain_causal_identification(
-        request,
-        identification_service=registry.causal_identification_service,
-    )
+    with guard_demo_execution(principal, security, refs=[("identification", request.identification_id)]):
+        rec = registry.explainability_service.explain_causal_identification(
+            request,
+            identification_service=registry.causal_identification_service,
+        )
+        register_if_reviewer_sandbox(principal, security, "explanation", rec.explanation_id, registry=registry)
+        return rec
 
 
 @router.post(
@@ -169,11 +214,16 @@ def explain_causal_identification(
 def explain_causal_effect(
     request: CausalEffectExplanationRequest,
     registry: CIFRegistry = Depends(get_registry),
+    principal: Principal = Depends(get_current_principal),
+    security: SecurityService = Depends(get_security_service),
 ) -> ExplanationResultRecord:
-    return registry.explainability_service.explain_causal_effect(
-        request,
-        estimation_service=registry.causal_estimation_service,
-    )
+    with guard_demo_execution(principal, security, refs=[("estimation", request.estimation_id)]):
+        rec = registry.explainability_service.explain_causal_effect(
+            request,
+            estimation_service=registry.causal_estimation_service,
+        )
+        register_if_reviewer_sandbox(principal, security, "explanation", rec.explanation_id, registry=registry)
+        return rec
 
 
 @router.post(
@@ -185,11 +235,16 @@ def explain_causal_effect(
 def explain_causal_pathways(
     request: CausalPathwayExplanationRequest,
     registry: CIFRegistry = Depends(get_registry),
+    principal: Principal = Depends(get_current_principal),
+    security: SecurityService = Depends(get_security_service),
 ) -> ExplanationResultRecord:
-    return registry.explainability_service.explain_causal_pathways(
-        request,
-        counterfactual_service=registry.counterfactual_service,
-    )
+    with guard_demo_execution(principal, security, refs=[("scm", request.scm_id)]):
+        rec = registry.explainability_service.explain_causal_pathways(
+            request,
+            counterfactual_service=registry.counterfactual_service,
+        )
+        register_if_reviewer_sandbox(principal, security, "explanation", rec.explanation_id, registry=registry)
+        return rec
 
 
 @router.post(
@@ -201,12 +256,17 @@ def explain_causal_pathways(
 def explain_causal_mediation(
     request: CausalMediationExplanationRequest,
     registry: CIFRegistry = Depends(get_registry),
+    principal: Principal = Depends(get_current_principal),
+    security: SecurityService = Depends(get_security_service),
 ) -> ExplanationResultRecord:
-    return registry.explainability_service.explain_causal_mediation(
-        request,
-        counterfactual_service=registry.counterfactual_service,
-        identification_service=registry.causal_identification_service,
-    )
+    with guard_demo_execution(principal, security, refs=[("scm", request.scm_id)]):
+        rec = registry.explainability_service.explain_causal_mediation(
+            request,
+            counterfactual_service=registry.counterfactual_service,
+            identification_service=registry.causal_identification_service,
+        )
+        register_if_reviewer_sandbox(principal, security, "explanation", rec.explanation_id, registry=registry)
+        return rec
 
 
 @router.post(
@@ -218,11 +278,16 @@ def explain_causal_mediation(
 def explain_intervention(
     request: InterventionExplanationRequest,
     registry: CIFRegistry = Depends(get_registry),
+    principal: Principal = Depends(get_current_principal),
+    security: SecurityService = Depends(get_security_service),
 ) -> ExplanationResultRecord:
-    return registry.explainability_service.explain_intervention(
-        request,
-        counterfactual_service=registry.counterfactual_service,
-    )
+    with guard_demo_execution(principal, security, refs=[("counterfactual_run", request.run_id)]):
+        rec = registry.explainability_service.explain_intervention(
+            request,
+            counterfactual_service=registry.counterfactual_service,
+        )
+        register_if_reviewer_sandbox(principal, security, "explanation", rec.explanation_id, registry=registry)
+        return rec
 
 
 @router.post(
@@ -234,11 +299,16 @@ def explain_intervention(
 def explain_counterfactual(
     request: CounterfactualExplanationRequest,
     registry: CIFRegistry = Depends(get_registry),
+    principal: Principal = Depends(get_current_principal),
+    security: SecurityService = Depends(get_security_service),
 ) -> ExplanationResultRecord:
-    return registry.explainability_service.explain_counterfactual(
-        request,
-        counterfactual_service=registry.counterfactual_service,
-    )
+    with guard_demo_execution(principal, security, refs=[("counterfactual_run", request.run_id)]):
+        rec = registry.explainability_service.explain_counterfactual(
+            request,
+            counterfactual_service=registry.counterfactual_service,
+        )
+        register_if_reviewer_sandbox(principal, security, "explanation", rec.explanation_id, registry=registry)
+        return rec
 
 
 @router.get(
@@ -250,11 +320,14 @@ def list_explanation_results(
     explanation_type: str | None = Query(default=None),
     dataset_id: str | None = Query(default=None),
     registry: CIFRegistry = Depends(get_registry),
+    principal: Principal = Depends(get_current_principal),
+    security: SecurityService = Depends(get_security_service),
 ) -> list[ExplanationSummary]:
-    return registry.explainability_service.list_results(
+    items = registry.explainability_service.list_results(
         explanation_type=explanation_type,
         dataset_id=dataset_id,
     )
+    return filter_visible_items(principal, security, "explanation", items, lambda r: r.explanation_id)
 
 
 @router.get(
@@ -265,7 +338,10 @@ def list_explanation_results(
 def get_explanation_result(
     explanation_id: str,
     registry: CIFRegistry = Depends(get_registry),
+    principal: Principal = Depends(get_current_principal),
+    security: SecurityService = Depends(get_security_service),
 ) -> ExplanationResultRecord:
+    security.assert_can_read(principal, "explanation", explanation_id)
     return registry.explainability_service.get_result(explanation_id)
 
 
@@ -277,5 +353,8 @@ def get_explanation_result(
 def get_explanation_diagnostics(
     explanation_id: str,
     registry: CIFRegistry = Depends(get_registry),
+    principal: Principal = Depends(get_current_principal),
+    security: SecurityService = Depends(get_security_service),
 ) -> ExplanationDiagnosticsReport:
+    security.assert_can_read(principal, "explanation", explanation_id)
     return registry.explainability_service.get_diagnostics(explanation_id)

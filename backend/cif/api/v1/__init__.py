@@ -4,6 +4,8 @@ from fastapi import APIRouter
 
 from cif.api.v1 import (
     abstention,
+    admin,
+    auth,
     causal_discovery,
     causal_estimation,
     causal_identification,
@@ -19,12 +21,18 @@ from cif.api.v1 import (
     monitoring,
     pipeline,
     predictive,
+    public,
     recommendations,
     reliability,
+    workspace,
 )
 
 api_v1_router = APIRouter(prefix="/api/v1")
 api_v1_router.include_router(health.router)
+api_v1_router.include_router(auth.router)
+api_v1_router.include_router(admin.router)
+api_v1_router.include_router(public.router)
+api_v1_router.include_router(workspace.router)
 api_v1_router.include_router(pipeline.router)
 api_v1_router.include_router(domains.router)
 api_v1_router.include_router(datasets.router)

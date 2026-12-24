@@ -25,6 +25,7 @@ import type {
   PredictiveTaskType,
   PredictiveValidationReport,
   PreprocessingResult,
+  RoleCapabilities,
   SinglePredictionResponse,
   TrainedModelMetadata,
   TrainingJobStatus,
@@ -35,6 +36,7 @@ interface PredictivePageProps {
   algorithms: AlgorithmDescriptor[];
   models: TrainedModelMetadata[];
   jobs: TrainingJobStatus[];
+  capabilities?: RoleCapabilities;
   onModelTrained: (model: TrainedModelMetadata) => Promise<void>;
 }
 
@@ -45,8 +47,11 @@ export function PredictivePage({
   algorithms,
   models,
   jobs,
+  capabilities,
   onModelTrained,
 }: PredictivePageProps) {
+  const canTrainModels = capabilities ? capabilities.can_run_full_analyses : true;
+  const canRunDemos = capabilities ? capabilities.can_run_demos : true;
   const [activeTab, setActiveTab] = useState<PredictiveTab>('configure');
 
   // Task configuration state
@@ -646,17 +651,23 @@ export function PredictivePage({
                 </div>
 
                 <div className="cif-form-actions">
-                  <button
-                    type="submit"
-                    className="cif-btn"
-                    disabled={training || featureColumns.length === 0 || !targetColumn}
-                  >
-                    <Play size={15} /> {training ? 'Training Model...' : 'Train Predictive Model'}
-                  </button>
+                  {canTrainModels ? (
+                    <button
+                      type="submit"
+                      className="cif-btn"
+                      disabled={training || featureColumns.length === 0 || !targetColumn}
+                    >
+                      <Play size={15} /> {training ? 'Training Model...' : 'Train Predictive Model'}
+                    </button>
+                  ) : (
+                    <span className="cif-muted" role="note">
+                      Model training requires Admin permissions.
+                    </span>
+                  )}
                   <button
                     type="button"
                     className="cif-btn cif-btn-secondary"
-                    disabled={validating || featureColumns.length === 0 || !targetColumn}
+                    disabled={!canRunDemos || validating || featureColumns.length === 0 || !targetColumn}
                     onClick={handleValidate}
                   >
                     {validating ? 'Validating...' : 'Validate Dataset & Leakage Risks'}

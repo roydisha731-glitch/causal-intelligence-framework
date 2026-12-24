@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, HTTPException, status
 
 from cif.api.v1.deps import get_registry
 from cif.core.exceptions import ResourceNotFoundError
 from cif.core.registry import CIFRegistry
+from cif.security import Principal, SecurityService, WorkspaceRegistryPool, get_current_principal, get_security_service
+from cif.security.guards import filter_visible_items, guard_demo_execution, register_if_reviewer_sandbox
 from cif.schemas.causal_discovery import (
     CandidateCausalGraph,
     DiscoveryAlgorithmDescriptor,
@@ -43,7 +45,10 @@ def list_discovery_algorithms(
 def validate_discovery_config(
     config: DiscoveryConfig,
     registry: CIFRegistry = Depends(get_registry),
+    principal: Principal = Depends(get_current_principal),
+    security: SecurityService = Depends(get_security_service),
 ) -> DiscoveryValidationReport:
+    security.assert_can_read(principal, "dataset", config.dataset_id)
     df, _, _ = registry.get_dataframe(config.dataset_id, config.dataset_version)
     return registry.causal_discovery_service.validate_config(df, config)
 
@@ -56,7 +61,10 @@ def validate_discovery_config(
 def get_discovery_config(
     dataset_id: str,
     registry: CIFRegistry = Depends(get_registry),
+    principal: Principal = Depends(get_current_principal),
+    security: SecurityService = Depends(get_security_service),
 ) -> DiscoveryConfigRecord:
+    security.assert_can_read(principal, "dataset", dataset_id)
     registry.get_dataset_metadata(dataset_id)
     record = registry.causal_discovery_service.get_config(dataset_id)
     if record is None:
@@ -89,15 +97,49 @@ def save_discovery_config(
 def run_causal_discovery(
     config: DiscoveryConfig,
     registry: CIFRegistry = Depends(get_registry),
+    principal: Principal = Depends(get_current_principal),
+    security: SecurityService = Depends(get_security_service),
 ) -> DiscoveryResultRecord:
-    metadata = registry.get_dataset_metadata(config.dataset_id)
-    df, _, _ = registry.get_dataframe(config.dataset_id, config.dataset_version)
-    result, _ = registry.causal_discovery_service.run_discovery(
-        df=df,
-        dataset_metadata=metadata,
-        config=config,
-    )
-    return result
+    with guard_demo_execution(principal, security, refs=[("dataset", config.dataset_id)]):
+        effective_config = config
+        if principal.is_user and len(config.selected_variables) > WorkspaceRegistryPool.MAX_USER_DISCOVERY_VARS:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail={
+                    "error_code": "USER_DISCOVERY_VARIABLE_LIMIT",
+                    "message": (
+                        f"Registered workspaces allow up to {WorkspaceRegistryPool.MAX_USER_DISCOVERY_VARS} "
+                        "selected variables per causal discovery run."
+                    ),
+                },
+            )
+        bootstrap_cap = (
+            security.sandbox.MAX_REVIEWER_BOOTSTRAP
+            if principal.is_reviewer
+            else (WorkspaceRegistryPool.MAX_USER_BOOTSTRAP if principal.is_user else None)
+        )
+        if (
+            bootstrap_cap is not None
+            and config.stability.enabled
+            and config.stability.bootstrap_resamples > bootstrap_cap
+        ):
+            effective_config = config.model_copy(
+                update={
+                    "stability": config.stability.model_copy(
+                        update={"bootstrap_resamples": bootstrap_cap}
+                    )
+                }
+            )
+        metadata = registry.get_dataset_metadata(effective_config.dataset_id)
+        df, _, _ = registry.get_dataframe(effective_config.dataset_id, effective_config.dataset_version)
+        result, _ = registry.causal_discovery_service.run_discovery(
+            df=df,
+            dataset_metadata=metadata,
+            config=effective_config,
+        )
+        register_if_reviewer_sandbox(principal, security, "discovery_result", result.result_id, registry=registry)
+        register_if_reviewer_sandbox(principal, security, "causal_graph", result.graph_id, registry=registry)
+        return result
 
 
 @router.get(
@@ -107,8 +149,11 @@ def run_causal_discovery(
 )
 def list_discovery_jobs(
     registry: CIFRegistry = Depends(get_registry),
+    principal: Principal = Depends(get_current_principal),
+    security: SecurityService = Depends(get_security_service),
 ) -> list[DiscoveryJobStatus]:
-    return registry.causal_discovery_service.list_jobs()
+    jobs = registry.causal_discovery_service.list_jobs()
+    return filter_visible_items(principal, security, "dataset", jobs, lambda j: j.dataset_id)
 
 
 @router.get(
@@ -119,8 +164,12 @@ def list_discovery_jobs(
 def get_discovery_job(
     job_id: str,
     registry: CIFRegistry = Depends(get_registry),
+    principal: Principal = Depends(get_current_principal),
+    security: SecurityService = Depends(get_security_service),
 ) -> DiscoveryJobStatus:
-    return registry.causal_discovery_service.get_job(job_id)
+    job = registry.causal_discovery_service.get_job(job_id)
+    security.assert_can_read(principal, "dataset", job.dataset_id)
+    return job
 
 
 @router.get(
@@ -130,8 +179,18 @@ def get_discovery_job(
 )
 def list_discovery_results(
     registry: CIFRegistry = Depends(get_registry),
+    principal: Principal = Depends(get_current_principal),
+    security: SecurityService = Depends(get_security_service),
 ) -> list[DiscoveryResultRecord]:
-    return registry.causal_discovery_service.list_results()
+    results = registry.causal_discovery_service.list_results()
+    if principal.is_admin:
+        return results
+    return [
+        r
+        for r in results
+        if security.can_read_artifact(principal, "discovery_result", r.result_id)
+        or (r.graph_id and security.can_read_artifact(principal, "causal_graph", r.graph_id))
+    ]
 
 
 @router.get(
@@ -142,7 +201,20 @@ def list_discovery_results(
 def get_discovery_result(
     result_id: str,
     registry: CIFRegistry = Depends(get_registry),
+    principal: Principal = Depends(get_current_principal),
+    security: SecurityService = Depends(get_security_service),
 ) -> DiscoveryResultRecord:
+    # Check authorization BEFORE service lookup to avoid artifact ID-existence probing (H3)
+    if not principal.is_admin and not security.can_read_artifact(principal, "discovery_result", result_id):
+        # Allow read only if the corresponding graph was explicitly granted visibility
+        candidate = registry.causal_discovery_service.result_manager.results.get(result_id)
+        graph_ok = (
+            candidate is not None
+            and candidate.graph_id is not None
+            and security.can_read_artifact(principal, "causal_graph", candidate.graph_id)
+        )
+        if not graph_ok:
+            security.assert_can_read(principal, "discovery_result", result_id)
     return registry.causal_discovery_service.get_result(result_id)
 
 
@@ -154,7 +226,10 @@ def get_discovery_result(
 def get_graph_metadata(
     graph_id: str,
     registry: CIFRegistry = Depends(get_registry),
+    principal: Principal = Depends(get_current_principal),
+    security: SecurityService = Depends(get_security_service),
 ) -> DiscoveryResultRecord:
+    security.assert_can_read(principal, "causal_graph", graph_id)
     return registry.causal_discovery_service.get_by_graph_id(graph_id)
 
 
@@ -166,7 +241,10 @@ def get_graph_metadata(
 def get_graph_structure(
     graph_id: str,
     registry: CIFRegistry = Depends(get_registry),
+    principal: Principal = Depends(get_current_principal),
+    security: SecurityService = Depends(get_security_service),
 ) -> CandidateCausalGraph:
+    security.assert_can_read(principal, "causal_graph", graph_id)
     return registry.causal_discovery_service.get_graph(graph_id)
 
 
@@ -193,5 +271,9 @@ def validate_candidate_graph(
 def compare_discovery_results(
     payload: DiscoveryComparisonRequest,
     registry: CIFRegistry = Depends(get_registry),
+    principal: Principal = Depends(get_current_principal),
+    security: SecurityService = Depends(get_security_service),
 ) -> DiscoveryComparisonReport:
-    return registry.causal_discovery_service.compare_results(payload.result_ids)
+    refs = [("discovery_result", rid) for rid in payload.result_ids]
+    with guard_demo_execution(principal, security, refs=refs):
+        return registry.causal_discovery_service.compare_results(payload.result_ids)

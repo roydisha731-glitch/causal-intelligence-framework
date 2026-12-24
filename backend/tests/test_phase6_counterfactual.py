@@ -839,17 +839,14 @@ def test_scm_eligibility_cpdag_rejection_missing_residual_state_ownership_mixed_
     5. Valid DAG fitting produces executable in-memory residual state supporting both population
        do-interventions and unit-level Abduction-Action-Prediction counterfactuals.
     """
-    import shutil
-    from pathlib import Path
     from cif.core.registry import create_default_registry
     from cif.main import create_app
-
-    repo_root = Path(__file__).resolve().parents[2]
-    src_raw_263 = repo_root / "data" / "raw" / "ds-263f78ab_phase4_synthetic_test_fixture_only.csv"
-    src_raw_a29 = repo_root / "data" / "raw" / "ds-a299080d_cif_synthetic_healthcare_causal_dataset.csv"
-    src_disc_c8c = repo_root / "experiments" / "runs" / "causal_discovery" / "cdres-9d077756"
-    src_disc_2a0 = repo_root / "experiments" / "runs" / "causal_discovery" / "cdres-5e060f56"
-    src_scm_592 = repo_root / "experiments" / "runs" / "counterfactual" / "scm-592528af"
+    from tests._synthetic_ci_fixtures import (
+        write_discovery_result_fixture,
+        write_historical_scm_592528af_fixture,
+        write_synthetic_healthcare_csv,
+        write_synthetic_phase4_csv,
+    )
 
     raw_dir = tmp_path / "raw"
     disc_dir = tmp_path / "disc"
@@ -858,11 +855,51 @@ def test_scm_eligibility_cpdag_rejection_missing_residual_state_ownership_mixed_
     disc_dir.mkdir(parents=True)
     cf_dir.mkdir(parents=True)
 
-    shutil.copy2(src_raw_263, raw_dir / src_raw_263.name)
-    shutil.copy2(src_raw_a29, raw_dir / src_raw_a29.name)
-    shutil.copytree(src_disc_c8c, disc_dir / "cdres-9d077756")
-    shutil.copytree(src_disc_2a0, disc_dir / "cdres-5e060f56")
-    shutil.copytree(src_scm_592, cf_dir / "scm-592528af")
+    write_synthetic_phase4_csv(raw_dir, dataset_id="ds-263f78ab", seed=202604)
+    write_synthetic_healthcare_csv(raw_dir, dataset_id="ds-a299080d", seed=202608)
+    write_discovery_result_fixture(
+        disc_dir,
+        result_id="cdres-9d077756",
+        graph_id="cg-c8c143b6",
+        dataset_id="ds-263f78ab",
+        nodes=["x_cause", "y_cause", "z_collider", "w_effect", "a_chain", "b_chain", "c_chain"],
+        edges=[
+            ("x_cause", "z_collider", "directed"),
+            ("y_cause", "z_collider", "directed"),
+            ("z_collider", "w_effect", "directed"),
+            ("a_chain", "b_chain", "undirected"),
+            ("b_chain", "c_chain", "undirected"),
+        ],
+        structure_type="cpdag_partially_directed",
+    )
+    write_discovery_result_fixture(
+        disc_dir,
+        result_id="cdres-5e060f56",
+        graph_id="cg-2a081bbd",
+        dataset_id="ds-7e1f819d",
+        nodes=[
+            "age",
+            "baseline_severity",
+            "comorbidity_count",
+            "prior_admissions",
+            "treatment_received",
+            "adherence_pct",
+            "followup_days",
+            "recovery_score",
+            "readmission_30d",
+        ],
+        edges=[
+            ("treatment_received", "age", "directed"),
+            ("recovery_score", "age", "directed"),
+            ("treatment_received", "baseline_severity", "directed"),
+            ("recovery_score", "baseline_severity", "directed"),
+            ("readmission_30d", "baseline_severity", "directed"),
+            ("treatment_received", "adherence_pct", "directed"),
+            ("recovery_score", "adherence_pct", "directed"),
+        ],
+        structure_type="dag",
+    )
+    write_historical_scm_592528af_fixture(cf_dir, dataset_id="ds-a299080d", graph_id="cg-2a081bbd")
     orig_scm_bytes = (cf_dir / "scm-592528af" / "result.json").read_bytes()
 
     reg = create_default_registry(

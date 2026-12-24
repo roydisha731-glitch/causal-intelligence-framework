@@ -2882,5 +2882,198 @@ export interface DatasetIntelligenceProfile {
   provenance: DatasetMetadata['provenance'];
 }
 
+// ── Multi-User Auth, Three-Role RBAC, Sessions & Artifact Visibility ───────
+
+export type CIFRole = 'public_viewer' | 'user' | 'reviewer' | 'admin';
+
+export type ArtifactVisibility =
+  | 'private'
+  | 'reviewer_demo'
+  | 'published_public'
+  | 'reviewer_sandbox';
+
+export interface WorkspaceQuotaSummary {
+  storage_used_bytes: number;
+  storage_quota_bytes: number;
+  max_upload_size_bytes: number;
+  datasets_count: number;
+  max_datasets: number;
+  models_count: number;
+  max_models: number;
+  compute_runs_last_hour: number;
+  compute_hourly_limit: number;
+}
+
+export interface RoleCapabilities {
+  can_upload_datasets: boolean;
+  can_delete_own_artifacts: boolean;
+  can_clone_public_samples: boolean;
+  can_manage_configs: boolean;
+  can_train_models: boolean;
+  can_run_demos: boolean;
+  can_run_full_analyses: boolean;
+  can_publish_artifacts: boolean;
+  can_manage_users: boolean;
+  can_view_audit_logs: boolean;
+  can_submit_monitoring_feedback: boolean;
+  can_manage_own_account: boolean;
+  is_sandboxed: boolean;
+  has_private_workspace: boolean;
+  workspace_scope: 'public' | 'personal' | 'reviewer_sandbox' | 'platform';
+}
+
+export interface AuthMeResponse {
+  authenticated: boolean;
+  role: CIFRole;
+  auth_mode: string;
+  user_id: string | null;
+  username: string | null;
+  full_name?: string | null;
+  email?: string | null;
+  email_verified?: boolean;
+  expires_at: string | null;
+  csrf_token: string | null;
+  capabilities: RoleCapabilities;
+  workspace_quota?: WorkspaceQuotaSummary | null;
+}
+
+export interface LoginRequest {
+  email?: string;
+  username?: string;
+  password: string;
+}
+
+export interface RegisterRequest {
+  full_name: string;
+  email: string;
+  date_of_birth: string;
+  password: string;
+  confirm_password: string;
+}
+
+export interface ForgotPasswordRequest {
+  email: string;
+}
+
+export interface ResetPasswordRequest {
+  token: string;
+  new_password: string;
+  confirm_password: string;
+}
+
+export interface ChangePasswordRequest {
+  current_password: string;
+  new_password: string;
+  confirm_password: string;
+}
+
+export interface DeleteAccountRequest {
+  current_password: string;
+  confirm_phrase: string;
+}
+
+export interface SessionSummary {
+  session_id: string;
+  issued_at: string;
+  expires_at: string;
+  last_seen_at: string;
+  device_label: string | null;
+  is_current: boolean;
+}
+
+export interface WorkspaceSummaryResponse {
+  user_id: string;
+  role: CIFRole;
+  quota: WorkspaceQuotaSummary | null;
+  counts: Record<string, number>;
+}
+
+export interface UserSummary {
+  user_id: string;
+  username: string;
+  full_name?: string | null;
+  email: string | null;
+  role: CIFRole;
+  is_active: boolean;
+  email_verified?: boolean;
+  storage_quota_bytes?: number;
+  storage_used_bytes?: number;
+  expires_at: string | null;
+  created_at: string;
+  created_by: string | null;
+  last_login_at: string | null;
+  has_access_code: boolean;
+  notes: string;
+}
+
+export interface CreateReviewerRequest {
+  username?: string;
+  full_name?: string;
+  email: string;
+  password: string;
+  expires_in_days?: number;
+  notes?: string;
+}
+
+export interface CreateReviewerResponse {
+  user: UserSummary;
+}
+
+export interface UpdateUserRequest {
+  role?: 'user' | 'reviewer';
+  is_active?: boolean;
+  expires_in_days?: number;
+  clear_expiration?: boolean;
+  revoke_sessions?: boolean;
+  storage_quota_mb?: number;
+  notes?: string;
+}
+
+export interface VisibilityRecord {
+  artifact_type: string;
+  artifact_id: string;
+  visibility: ArtifactVisibility;
+  owner_id: string | null;
+  allow_raw_preview: boolean;
+  published_by: string | null;
+  published_at: string | null;
+  updated_at: string;
+  notes: string;
+}
+
+export interface UpdateVisibilityRequest {
+  visibility: 'private' | 'reviewer_demo' | 'published_public';
+  allow_raw_preview?: boolean;
+  notes?: string;
+}
+
+export interface AuditEventRecord {
+  event_id: string;
+  timestamp: string;
+  request_id: string | null;
+  actor_id: string | null;
+  actor_role: string;
+  action: string;
+  resource_type: string | null;
+  resource_id: string | null;
+  status_code: number | null;
+  client_ip: string | null;
+  outcome: string;
+  details: Record<string, unknown>;
+}
+
+export interface PublicShowcaseResponse {
+  role: CIFRole;
+  published_datasets: Array<Record<string, unknown>>;
+  published_graphs: Array<Record<string, unknown>>;
+  published_identifications: Array<Record<string, unknown>>;
+  published_estimates: Array<Record<string, unknown>>;
+  published_decisions: Array<Record<string, unknown>>;
+  published_recommendations: Array<Record<string, unknown>>;
+  published_experiments: Array<Record<string, unknown>>;
+  notice: string;
+}
+
+
 
 

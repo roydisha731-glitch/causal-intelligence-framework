@@ -6,6 +6,8 @@ import type {
   AdjustmentSetCandidate,
   AlgorithmDescriptor,
   ApiErrorBody,
+  AuditEventRecord,
+  AuthMeResponse,
   BackendModuleDescriptor,
   BatchPredictionResponse,
   CandidateCausalGraph,
@@ -14,10 +16,14 @@ import type {
   CausalPathwayExplanationRequest,
   CausalQuery,
   CausalQueryValidationReport,
+  ChangePasswordRequest,
+  CIFRole,
   ContractSchemasSummary,
   CounterfactualRequest,
   CounterfactualResultRecord,
   CounterfactualRunSummary,
+  CreateReviewerRequest,
+  CreateReviewerResponse,
   DataQualityReport,
   DatasetDetailResponse,
   DatasetIntelligenceOverrideRequest,
@@ -34,6 +40,7 @@ import type {
   DecisionMethodDescriptor,
   DecisionResultRecord,
   DecisionSummary,
+  DeleteAccountRequest,
   DiscoveryAlgorithmDescriptor,
   DiscoveryComparisonReport,
   DiscoveryConfig,
@@ -66,6 +73,7 @@ import type {
   ExplanationSummary,
   ExplanationValidationReport,
   ExplanationValidationRequest,
+  ForgotPasswordRequest,
   GraphValidationReport,
   HealthResponse,
   HumanFeedbackRecord,
@@ -76,6 +84,7 @@ import type {
   InterventionRequest,
   InterventionResultRecord,
   InterventionValidationReport,
+  LoginRequest,
   MissingDataPolicy,
   ModelEvaluationReport,
   MonitoringAlertRecord,
@@ -94,25 +103,34 @@ import type {
   PreprocessingConfigRecord,
   PreprocessingResult,
   CalibrationMethodOption,
+  PublicShowcaseResponse,
   ReassessmentEventRecord,
   RecommendationExplanation,
   RecommendationResultRecord,
   RecommendationSummary,
+  RegisterRequest,
   ReliabilityDiagnosticsReport,
   ReliabilityMethodDescriptor,
   ReliabilityResultRecord,
   ReliabilitySummary,
+  ResetPasswordRequest,
   SCMConfig,
   SCMDiagnosticsReport,
   SCMMethodDescriptor,
   SCMModelRecord,
   SCMValidationReport,
+  SessionSummary,
   SinglePredictionResponse,
   StageExecutionRequest,
   StructuralEquationSpec,
   TrainedModelMetadata,
   TrainingJobStatus,
+  UpdateUserRequest,
+  UpdateVisibilityRequest,
+  UserSummary,
+  VisibilityRecord,
   WorkspaceStageMapping,
+  WorkspaceSummaryResponse,
 } from '../types/cif';
 
 export interface ApiBaseResolutionEnv {
@@ -243,6 +261,7 @@ export interface DatasetUploadParams {
 
 export class CIFApiClient {
   private readonly baseUrl: string;
+  private csrfToken: string | null = null;
 
   constructor(baseUrl: string = DEFAULT_API_BASE) {
     this.baseUrl = baseUrl.replace(/\/$/, '');
@@ -252,16 +271,25 @@ export class CIFApiClient {
     return this.baseUrl || (typeof window !== 'undefined' ? window.location.origin : '');
   }
 
+  public setCsrfToken(token: string | null): void {
+    this.csrfToken = token && token.trim() ? token.trim() : null;
+  }
+
   private async request<T>(path: string, init?: RequestInit): Promise<T> {
     const isFormData = typeof FormData !== 'undefined' && init?.body instanceof FormData;
     const headers: Record<string, string> = isFormData
       ? {}
       : { 'Content-Type': 'application/json' };
+    const method = (init?.method || 'GET').toUpperCase();
+    if (this.csrfToken && ['POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) {
+      headers['X-CIF-CSRF-Token'] = this.csrfToken;
+    }
 
     const targetUrl = `${this.baseUrl}${path}`;
     let response: Response;
     try {
       response = await fetch(targetUrl, {
+        credentials: 'include',
         ...init,
         headers: {
           ...headers,
@@ -303,15 +331,31 @@ export class CIFApiClient {
       let body: Partial<ApiErrorBody> = {};
       if (parsed && typeof parsed === 'object') {
         const rec = parsed as Record<string, unknown>;
+        const detailObj =
+          rec.detail && typeof rec.detail === 'object' && !Array.isArray(rec.detail)
+            ? (rec.detail as Record<string, unknown>)
+            : null;
         body = {
-          error_code: typeof rec.error_code === 'string' ? rec.error_code : undefined,
+          error_code:
+            typeof rec.error_code === 'string'
+              ? rec.error_code
+              : detailObj && typeof detailObj.error_code === 'string'
+                ? detailObj.error_code
+                : undefined,
           message:
             typeof rec.message === 'string'
               ? rec.message
               : typeof rec.detail === 'string'
                 ? rec.detail
-                : undefined,
-          details: rec.details !== undefined ? rec.details : rec.detail,
+                : detailObj && typeof detailObj.message === 'string'
+                  ? detailObj.message
+                  : undefined,
+          details:
+            rec.details !== undefined
+              ? rec.details
+              : detailObj && detailObj.details !== undefined
+                ? detailObj.details
+                : rec.detail,
           request_id: typeof rec.request_id === 'string' ? rec.request_id : undefined,
         };
       } else if (rawText) {
@@ -1452,6 +1496,181 @@ export class CIFApiClient {
   public getPipelineRuns(datasetId?: string): Promise<PipelineExecutionRun[]> {
     const qs = datasetId ? `?dataset_id=${encodeURIComponent(datasetId)}` : '';
     return this.request<PipelineExecutionRun[]>(`/api/v1/pipeline/runs${qs}`);
+  }
+
+  // Unified Email/Password Auth, Immediate Registration, Password Recovery, Workspace & Admin Governance
+  public getAuthMe(): Promise<AuthMeResponse> {
+    return this.request<AuthMeResponse>('/api/v1/auth/me');
+  }
+
+  public register(payload: RegisterRequest): Promise<AuthMeResponse> {
+    return this.request<AuthMeResponse>('/api/v1/auth/register', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  public login(payload: LoginRequest): Promise<AuthMeResponse> {
+    return this.request<AuthMeResponse>('/api/v1/auth/login', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  public logout(): Promise<{ logged_out: boolean }> {
+    return this.request<{ logged_out: boolean }>('/api/v1/auth/logout', {
+      method: 'POST',
+    });
+  }
+
+  public logoutAll(): Promise<{ logged_out_all: boolean; sessions_revoked: number }> {
+    return this.request<{ logged_out_all: boolean; sessions_revoked: number }>(
+      '/api/v1/auth/logout-all',
+      { method: 'POST' }
+    );
+  }
+
+  public forgotPassword(payload: ForgotPasswordRequest): Promise<{
+    accepted: boolean;
+    message: string;
+  }> {
+    return this.request('/api/v1/auth/forgot-password', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  public resetPassword(payload: ResetPasswordRequest): Promise<{
+    reset: boolean;
+    sessions_revoked: number;
+    message: string;
+  }> {
+    return this.request('/api/v1/auth/reset-password', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  public changePassword(payload: ChangePasswordRequest): Promise<{
+    changed: boolean;
+    other_sessions_revoked: number;
+  }> {
+    return this.request('/api/v1/auth/change-password', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  public listSessions(): Promise<SessionSummary[]> {
+    return this.request<SessionSummary[]>('/api/v1/auth/sessions');
+  }
+
+  public revokeSession(sessionId: string): Promise<{ revoked: boolean; session_id: string }> {
+    return this.request(`/api/v1/auth/sessions/${encodeURIComponent(sessionId)}`, {
+      method: 'DELETE',
+    });
+  }
+
+  public getWorkspaceSummary(): Promise<WorkspaceSummaryResponse> {
+    return this.request<WorkspaceSummaryResponse>('/api/v1/workspace/summary');
+  }
+
+  public clonePublicSample(datasetId: string): Promise<DatasetUploadResponse> {
+    return this.request<DatasetUploadResponse>(
+      `/api/v1/workspace/clone-sample/${encodeURIComponent(datasetId)}`,
+      { method: 'POST' }
+    );
+  }
+
+  public deleteUserDataset(datasetId: string): Promise<{
+    deleted: boolean;
+    dataset_id: string;
+    removed_files: number;
+    storage_used_bytes: number;
+  }> {
+    return this.request(`/api/v1/workspace/datasets/${encodeURIComponent(datasetId)}`, {
+      method: 'DELETE',
+    });
+  }
+
+  public deleteUserArtifact(
+    artifactType: string,
+    artifactId: string
+  ): Promise<{
+    deleted: boolean;
+    artifact_type: string;
+    artifact_id: string;
+    storage_used_bytes: number;
+  }> {
+    return this.request(
+      `/api/v1/workspace/artifacts/${encodeURIComponent(artifactType)}/${encodeURIComponent(artifactId)}`,
+      { method: 'DELETE' }
+    );
+  }
+
+  public deleteOwnAccount(payload: DeleteAccountRequest): Promise<{
+    account_deleted: boolean;
+    workspace_purged: boolean;
+  }> {
+    return this.request('/api/v1/workspace/account', {
+      method: 'DELETE',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  public getPublicShowcase(): Promise<PublicShowcaseResponse> {
+    return this.request<PublicShowcaseResponse>('/api/v1/public/showcase');
+  }
+
+  public listAdminUsers(role?: CIFRole): Promise<UserSummary[]> {
+    const qs = role ? `?role=${encodeURIComponent(role)}` : '';
+    return this.request<UserSummary[]>(`/api/v1/admin/users${qs}`);
+  }
+
+  public createReviewer(payload: CreateReviewerRequest): Promise<CreateReviewerResponse> {
+    return this.request<CreateReviewerResponse>('/api/v1/admin/reviewers', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  public updateAdminUser(userId: string, payload: UpdateUserRequest): Promise<UserSummary> {
+    return this.request<UserSummary>(`/api/v1/admin/users/${encodeURIComponent(userId)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  public listVisibilityBindings(artifactType?: string): Promise<VisibilityRecord[]> {
+    const qs = artifactType ? `?artifact_type=${encodeURIComponent(artifactType)}` : '';
+    return this.request<VisibilityRecord[]>(`/api/v1/admin/visibility${qs}`);
+  }
+
+  public setArtifactVisibility(
+    artifactType: string,
+    artifactId: string,
+    payload: UpdateVisibilityRequest
+  ): Promise<VisibilityRecord> {
+    return this.request<VisibilityRecord>(
+      `/api/v1/admin/visibility/${encodeURIComponent(artifactType)}/${encodeURIComponent(artifactId)}`,
+      {
+        method: 'PUT',
+        body: JSON.stringify(payload),
+      }
+    );
+  }
+
+  public listAuditLogs(limit = 100): Promise<AuditEventRecord[]> {
+    return this.request<AuditEventRecord[]>(`/api/v1/admin/audit-logs?limit=${limit}`);
+  }
+
+  public purgeReviewerSandbox(userId: string): Promise<{ user_id: string; removed_artifacts: number }> {
+    return this.request<{ user_id: string; removed_artifacts: number }>(
+      `/api/v1/admin/reviewer-sandboxes/${encodeURIComponent(userId)}`,
+      {
+        method: 'DELETE',
+      }
+    );
   }
 }
 

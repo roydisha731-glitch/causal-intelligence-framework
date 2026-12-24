@@ -2,11 +2,15 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, Query, status
+from contextlib import nullcontext
 
-from cif.api.v1.deps import get_registry
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+
+from cif.api.v1.deps import get_registry, get_workspace_pool
 from cif.core.exceptions import ResourceNotFoundError
 from cif.core.registry import CIFRegistry
+from cif.security import Principal, SecurityService, WorkspaceRegistryPool, get_current_principal, get_security_service
+from cif.security.guards import filter_visible_items, guard_demo_execution, sanitize_artifact_paths
 from cif.schemas.predictive import (
     AlgorithmDescriptor,
     BatchPredictionRequest,
@@ -45,7 +49,10 @@ def list_algorithms(
 def validate_predictive_task(
     config: PredictiveTaskConfig,
     registry: CIFRegistry = Depends(get_registry),
+    principal: Principal = Depends(get_current_principal),
+    security: SecurityService = Depends(get_security_service),
 ) -> PredictiveValidationReport:
+    security.assert_can_read(principal, "dataset", config.dataset_id)
     df, _, _ = registry.get_dataframe(config.dataset_id, config.dataset_version)
     return registry.predictive_service.validate_task(df, config)
 
@@ -58,7 +65,10 @@ def validate_predictive_task(
 def get_predictive_config(
     dataset_id: str,
     registry: CIFRegistry = Depends(get_registry),
+    principal: Principal = Depends(get_current_principal),
+    security: SecurityService = Depends(get_security_service),
 ) -> PredictiveConfigRecord:
+    security.assert_can_read(principal, "dataset", dataset_id)
     registry.get_dataset_metadata(dataset_id)
     record = registry.predictive_service.get_task_config(dataset_id)
     if record is None:
@@ -91,15 +101,31 @@ def save_predictive_config(
 def train_predictive_model(
     config: PredictiveTaskConfig,
     registry: CIFRegistry = Depends(get_registry),
+    principal: Principal = Depends(get_current_principal),
+    workspace_pool: WorkspaceRegistryPool = Depends(get_workspace_pool),
 ) -> TrainedModelMetadata:
-    metadata = registry.get_dataset_metadata(config.dataset_id)
-    df, _, _ = registry.get_dataframe(config.dataset_id, config.dataset_version)
-    trained, _ = registry.predictive_service.train_model(
-        df=df,
-        dataset_metadata=metadata,
-        config=config,
+    if principal.is_user and principal.user_id:
+        workspace_pool.check_model_quota(principal.user_id)
+    slot = (
+        workspace_pool.acquire_user_compute_slot(principal.user_id, operation="predictive.train")
+        if principal.is_user and principal.user_id
+        else nullcontext()
     )
-    return trained
+    with slot:
+        metadata = registry.get_dataset_metadata(config.dataset_id)
+        df, _, _ = registry.get_dataframe(config.dataset_id, config.dataset_version)
+        trained, _ = registry.predictive_service.train_model(
+            df=df,
+            dataset_metadata=metadata,
+            config=config,
+        )
+        if principal.is_user and principal.user_id:
+            workspace_pool.measure_storage_bytes(principal.user_id)
+        return sanitize_artifact_paths(
+            trained,
+            principal,
+            logical_uri=f"cif://models/{trained.model_id}/{trained.model_version}",
+        )
 
 
 @router.get(
@@ -109,8 +135,11 @@ def train_predictive_model(
 )
 def list_training_jobs(
     registry: CIFRegistry = Depends(get_registry),
+    principal: Principal = Depends(get_current_principal),
+    security: SecurityService = Depends(get_security_service),
 ) -> list[TrainingJobStatus]:
-    return registry.predictive_service.list_jobs()
+    jobs = registry.predictive_service.list_jobs()
+    return filter_visible_items(principal, security, "dataset", jobs, lambda j: j.dataset_id)
 
 
 @router.get(
@@ -121,8 +150,12 @@ def list_training_jobs(
 def get_training_job(
     job_id: str,
     registry: CIFRegistry = Depends(get_registry),
+    principal: Principal = Depends(get_current_principal),
+    security: SecurityService = Depends(get_security_service),
 ) -> TrainingJobStatus:
-    return registry.predictive_service.get_job(job_id)
+    job = registry.predictive_service.get_job(job_id)
+    security.assert_can_read(principal, "dataset", job.dataset_id)
+    return job
 
 
 @router.get(
@@ -132,8 +165,15 @@ def get_training_job(
 )
 def list_models(
     registry: CIFRegistry = Depends(get_registry),
+    principal: Principal = Depends(get_current_principal),
+    security: SecurityService = Depends(get_security_service),
 ) -> list[TrainedModelMetadata]:
-    return registry.predictive_service.list_models()
+    models = registry.predictive_service.list_models()
+    visible = filter_visible_items(principal, security, "model", models, lambda m: m.model_id)
+    return [
+        sanitize_artifact_paths(m, principal, logical_uri=f"cif://models/{m.model_id}/{m.model_version}")
+        for m in visible
+    ]
 
 
 @router.get(
@@ -144,8 +184,16 @@ def list_models(
 def get_model_details(
     model_id: str,
     registry: CIFRegistry = Depends(get_registry),
+    principal: Principal = Depends(get_current_principal),
+    security: SecurityService = Depends(get_security_service),
 ) -> TrainedModelMetadata:
-    return registry.predictive_service.get_model(model_id)
+    security.assert_can_read(principal, "model", model_id)
+    model = registry.predictive_service.get_model(model_id)
+    return sanitize_artifact_paths(
+        model,
+        principal,
+        logical_uri=f"cif://models/{model.model_id}/{model.model_version}",
+    )
 
 
 @router.get(
@@ -156,7 +204,10 @@ def get_model_details(
 def get_model_evaluation(
     model_id: str,
     registry: CIFRegistry = Depends(get_registry),
+    principal: Principal = Depends(get_current_principal),
+    security: SecurityService = Depends(get_security_service),
 ) -> ModelEvaluationReport:
+    security.assert_can_read(principal, "model", model_id)
     return registry.predictive_service.get_evaluation(model_id)
 
 
@@ -169,8 +220,11 @@ def predict_single_record(
     model_id: str,
     payload: SinglePredictionRequest,
     registry: CIFRegistry = Depends(get_registry),
+    principal: Principal = Depends(get_current_principal),
+    security: SecurityService = Depends(get_security_service),
 ) -> SinglePredictionResponse:
-    return registry.predictive_service.predict_single(model_id, payload.record)
+    with guard_demo_execution(principal, security, refs=[("model", model_id)]):
+        return registry.predictive_service.predict_single(model_id, payload.record)
 
 
 @router.post(
@@ -182,5 +236,21 @@ def predict_batch_records(
     model_id: str,
     payload: BatchPredictionRequest,
     registry: CIFRegistry = Depends(get_registry),
+    principal: Principal = Depends(get_current_principal),
+    workspace_pool: WorkspaceRegistryPool = Depends(get_workspace_pool),
 ) -> BatchPredictionResponse:
-    return registry.predictive_service.predict_batch(model_id, payload.records)
+    if principal.is_user and len(payload.records) > 500:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail={
+                "error_code": "BATCH_PREDICTION_LIMIT_EXCEEDED",
+                "message": "Registered workspaces allow up to 500 records per batch prediction request.",
+            },
+        )
+    slot = (
+        workspace_pool.acquire_user_compute_slot(principal.user_id, operation="predictive.batch_predict")
+        if principal.is_user and principal.user_id
+        else nullcontext()
+    )
+    with slot:
+        return registry.predictive_service.predict_batch(model_id, payload.records)

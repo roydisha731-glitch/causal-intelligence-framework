@@ -12,11 +12,13 @@ import {
   ShieldCheck,
   Sparkles,
   Upload,
+  UserPlus,
 } from 'lucide-react';
 import { CifAnimatedLogoSvg } from '../components/CifAnimatedLogo';
 import { detectReducedMotion } from '../components/WelcomeSplash';
 import type {
   AbstentionSummary,
+  AuthMeResponse,
   CounterfactualRunSummary,
   DatasetMetadata,
   DecisionSummary,
@@ -52,9 +54,16 @@ export type NavPageId =
   | 'domains'
   | 'experiments'
   | 'pipeline'
-  | 'status';
+  | 'status'
+  | 'access_governance'
+  | 'signup'
+  | 'forgot_password'
+  | 'account_security'
+  | 'personal_results';
 
 interface DashboardPageProps {
+  auth?: AuthMeResponse | null;
+  onOpenAuthModal?: () => void;
   health: HealthResponse | null;
   domains: DomainAdapterSummary[];
   datasets: DatasetMetadata[];
@@ -94,6 +103,8 @@ interface WorkspaceCardConfig {
 }
 
 export function DashboardPage({
+  auth,
+  onOpenAuthModal,
   datasets,
   models,
   discoveryResults,
@@ -332,37 +343,62 @@ export function DashboardPage({
             <p className="cif-hero-sub">{primaryNextAction.helper}</p>
 
             <div className="cif-hero-actions">
-              <button
-                type="button"
-                className="cif-btn-blush"
-                onClick={() => onNavigate(primaryNextAction.target, primaryNextAction.subTab)}
-              >
-                {datasets.length === 0 ? (
-                  <Upload size={14} aria-hidden="true" />
-                ) : (
-                  <ArrowRight size={14} aria-hidden="true" />
-                )}
-                <span>{primaryNextAction.label}</span>
-              </button>
-
-              {datasets.length > 0 ? (
-                <button
-                  type="button"
-                  className="cif-btn-hero-ghost"
-                  onClick={() => onNavigate('data_intelligence')}
-                >
-                  <Upload size={14} aria-hidden="true" />
-                  <span>Upload Dataset</span>
-                </button>
+              {auth?.auth_mode === 'rbac' && auth.role === 'public_viewer' ? (
+                <>
+                  <button
+                    type="button"
+                    className="cif-btn-blush"
+                    onClick={() => onNavigate('signup')}
+                  >
+                    <UserPlus size={14} aria-hidden="true" />
+                    <span>Create Free Workspace</span>
+                  </button>
+                  {onOpenAuthModal && (
+                    <button
+                      type="button"
+                      className="cif-btn-hero-ghost"
+                      onClick={onOpenAuthModal}
+                    >
+                      <ArrowRight size={14} aria-hidden="true" />
+                      <span>Sign In</span>
+                    </button>
+                  )}
+                </>
               ) : (
-                <button
-                  type="button"
-                  className="cif-btn-hero-ghost"
-                  onClick={() => onNavigate('pipeline')}
-                >
-                  <GitBranch size={14} aria-hidden="true" />
-                  <span>Inspect 15-Stage Map</span>
-                </button>
+                <>
+                  <button
+                    type="button"
+                    className="cif-btn-blush"
+                    onClick={() => onNavigate(primaryNextAction.target, primaryNextAction.subTab)}
+                  >
+                    {datasets.length === 0 ? (
+                      <Upload size={14} aria-hidden="true" />
+                    ) : (
+                      <ArrowRight size={14} aria-hidden="true" />
+                    )}
+                    <span>{primaryNextAction.label}</span>
+                  </button>
+
+                  {datasets.length > 0 ? (
+                    <button
+                      type="button"
+                      className="cif-btn-hero-ghost"
+                      onClick={() => onNavigate('data_intelligence')}
+                    >
+                      <Upload size={14} aria-hidden="true" />
+                      <span>Upload Dataset</span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      className="cif-btn-hero-ghost"
+                      onClick={() => onNavigate('pipeline')}
+                    >
+                      <GitBranch size={14} aria-hidden="true" />
+                      <span>Inspect 6-Stage Map</span>
+                    </button>
+                  )}
+                </>
               )}
             </div>
           </div>

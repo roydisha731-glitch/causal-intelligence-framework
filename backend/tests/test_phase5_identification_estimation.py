@@ -1151,15 +1151,13 @@ def test_stage7_revalidates_stale_cid_8daf4a15_rejects_invalid_adjustment_sets_a
        Stage 6 revalidation and unlocks Stage 7 binary estimators (AIPW, G-Comp, IPTW, PSM).
     """
     import json
-    import shutil
-    from pathlib import Path
     from cif.core.registry import create_default_registry
     from cif.main import create_app
-
-    repo_root = Path(__file__).resolve().parents[2]
-    src_raw = repo_root / "data" / "raw" / "ds-7e1f819d_cif_synthetic_healthcare_causal_dataset.csv"
-    src_disc_dir = repo_root / "experiments" / "runs" / "causal_discovery" / "cdres-70fe28a8"
-    src_ident_dir = repo_root / "experiments" / "runs" / "causal_identification" / "cid-8daf4a15"
+    from tests._synthetic_ci_fixtures import (
+        write_discovery_result_fixture,
+        write_stale_cid_8daf4a15_fixture,
+        write_synthetic_healthcare_csv,
+    )
 
     raw_dir = tmp_path / "raw"
     disc_dir = tmp_path / "disc"
@@ -1168,9 +1166,35 @@ def test_stage7_revalidates_stale_cid_8daf4a15_rejects_invalid_adjustment_sets_a
     disc_dir.mkdir(parents=True)
     ident_dir.mkdir(parents=True)
 
-    shutil.copy2(src_raw, raw_dir / src_raw.name)
-    shutil.copytree(src_disc_dir, disc_dir / "cdres-70fe28a8")
-    shutil.copytree(src_ident_dir, ident_dir / "cid-8daf4a15")
+    write_synthetic_healthcare_csv(raw_dir, dataset_id="ds-7e1f819d", seed=202607)
+    write_discovery_result_fixture(
+        disc_dir,
+        result_id="cdres-70fe28a8",
+        graph_id="cg-f79c7032",
+        dataset_id="ds-7e1f819d",
+        nodes=[
+            "baseline_severity",
+            "comorbidity_count",
+            "prior_admissions",
+            "treatment_received",
+            "adherence_pct",
+            "followup_days",
+            "recovery_score",
+            "readmission_30d",
+            "age",
+        ],
+        edges=[
+            ("treatment_received", "baseline_severity", "directed"),
+            ("recovery_score", "baseline_severity", "directed"),
+            ("readmission_30d", "baseline_severity", "directed"),
+            ("adherence_pct", "treatment_received", "directed"),
+            ("age", "treatment_received", "directed"),
+            ("adherence_pct", "recovery_score", "directed"),
+            ("age", "recovery_score", "directed"),
+        ],
+        structure_type="dag",
+    )
+    write_stale_cid_8daf4a15_fixture(ident_dir, dataset_id="ds-7e1f819d", graph_id="cg-f79c7032")
     original_cid_text = (ident_dir / "cid-8daf4a15" / "result.json").read_text(encoding="utf-8")
 
     reg = create_default_registry(
@@ -1490,15 +1514,13 @@ def test_cpdag_orientation_diagnostics_invariance_refusal_acceptance_and_cid_d77
     3. Identification is ACCEPTED on a CPDAG ONLY when an adjustment set is invariant across EVERY
        non-truncated admissible orientation (and never via silent orientation).
     """
-    import shutil
-    from pathlib import Path
     from cif.core.registry import create_default_registry
     from cif.main import create_app
-
-    repo_root = Path(__file__).resolve().parents[2]
-    src_raw = repo_root / "data" / "raw" / "ds-263f78ab_phase4_synthetic_test_fixture_only.csv"
-    src_disc_dir = repo_root / "experiments" / "runs" / "causal_discovery" / "cdres-9d077756"
-    src_ident_dir = repo_root / "experiments" / "runs" / "causal_identification" / "cid-d77b4bb2"
+    from tests._synthetic_ci_fixtures import (
+        write_cpdag_cid_d77b4bb2_fixture,
+        write_discovery_result_fixture,
+        write_synthetic_phase4_csv,
+    )
 
     raw_dir = tmp_path / "raw"
     disc_dir = tmp_path / "disc"
@@ -1507,9 +1529,23 @@ def test_cpdag_orientation_diagnostics_invariance_refusal_acceptance_and_cid_d77
     disc_dir.mkdir(parents=True)
     ident_dir.mkdir(parents=True)
 
-    shutil.copy2(src_raw, raw_dir / src_raw.name)
-    shutil.copytree(src_disc_dir, disc_dir / "cdres-9d077756")
-    shutil.copytree(src_ident_dir, ident_dir / "cid-d77b4bb2")
+    write_synthetic_phase4_csv(raw_dir, dataset_id="ds-263f78ab", seed=202604)
+    write_discovery_result_fixture(
+        disc_dir,
+        result_id="cdres-9d077756",
+        graph_id="cg-c8c143b6",
+        dataset_id="ds-263f78ab",
+        nodes=["x_cause", "y_cause", "z_collider", "w_effect", "a_chain", "b_chain", "c_chain"],
+        edges=[
+            ("x_cause", "z_collider", "directed"),
+            ("y_cause", "z_collider", "directed"),
+            ("z_collider", "w_effect", "directed"),
+            ("a_chain", "b_chain", "undirected"),
+            ("b_chain", "c_chain", "undirected"),
+        ],
+        structure_type="cpdag_partially_directed",
+    )
+    write_cpdag_cid_d77b4bb2_fixture(ident_dir, dataset_id="ds-263f78ab", graph_id="cg-c8c143b6")
     orig_cid_bytes = (ident_dir / "cid-d77b4bb2" / "result.json").read_bytes()
     orig_graph_bytes = (disc_dir / "cdres-9d077756" / "result.json").read_bytes()
 

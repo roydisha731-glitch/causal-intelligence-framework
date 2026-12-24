@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+from contextlib import nullcontext
+
 from fastapi import APIRouter, Depends, status
 
-from cif.api.v1.deps import get_registry
+from cif.api.v1.deps import get_registry, get_workspace_pool
 from cif.core.registry import CIFRegistry
+from cif.security import Principal, SecurityService, WorkspaceRegistryPool, get_current_principal, get_security_service
+from cif.security.guards import filter_visible_items, sanitize_artifact_paths
 from cif.schemas.decision_intelligence import DecisionSummary
 from cif.schemas.monitoring import (
     DecisionAuditTrailRecord,
@@ -37,11 +41,18 @@ def _load_df(registry: CIFRegistry, dataset_id: str, version_id: str = "raw"):
 def submit_human_feedback(
     request: HumanFeedbackRequest,
     registry: CIFRegistry = Depends(get_registry),
+    principal: Principal = Depends(get_current_principal),
+    workspace_pool: WorkspaceRegistryPool = Depends(get_workspace_pool),
 ) -> HumanFeedbackRecord:
-    return registry.monitoring_service.submit_feedback(
+    if principal.is_user and principal.user_id:
+        workspace_pool.check_storage_quota(principal.user_id)
+    rec = registry.monitoring_service.submit_feedback(
         request,
         recommendation_service=registry.recommendation_service,
     )
+    if principal.is_user and principal.user_id:
+        workspace_pool.measure_storage_bytes(principal.user_id)
+    return sanitize_artifact_paths(rec, principal)
 
 
 @router.get(
@@ -51,8 +62,16 @@ def submit_human_feedback(
 )
 def list_human_feedback(
     registry: CIFRegistry = Depends(get_registry),
+    principal: Principal = Depends(get_current_principal),
+    security: SecurityService = Depends(get_security_service),
 ) -> list[HumanFeedbackRecord]:
-    return registry.monitoring_service.list_feedback()
+    return filter_visible_items(
+        principal,
+        security,
+        "feedback",
+        registry.monitoring_service.list_feedback(),
+        lambda r: r.feedback_id,
+    )
 
 
 @router.get(
@@ -63,7 +82,10 @@ def list_human_feedback(
 def get_human_feedback(
     feedback_id: str,
     registry: CIFRegistry = Depends(get_registry),
+    principal: Principal = Depends(get_current_principal),
+    security: SecurityService = Depends(get_security_service),
 ) -> HumanFeedbackRecord:
+    security.assert_can_read(principal, "feedback", feedback_id)
     return registry.monitoring_service.get_feedback(feedback_id)
 
 
@@ -76,11 +98,18 @@ def get_human_feedback(
 def record_observed_outcome(
     request: ObservedOutcomeRequest,
     registry: CIFRegistry = Depends(get_registry),
+    principal: Principal = Depends(get_current_principal),
+    workspace_pool: WorkspaceRegistryPool = Depends(get_workspace_pool),
 ) -> ObservedOutcomeRecord:
-    return registry.monitoring_service.record_outcome(
+    if principal.is_user and principal.user_id:
+        workspace_pool.check_storage_quota(principal.user_id)
+    rec = registry.monitoring_service.record_outcome(
         request,
         recommendation_service=registry.recommendation_service,
     )
+    if principal.is_user and principal.user_id:
+        workspace_pool.measure_storage_bytes(principal.user_id)
+    return sanitize_artifact_paths(rec, principal)
 
 
 @router.get(
@@ -90,8 +119,16 @@ def record_observed_outcome(
 )
 def list_monitored_decisions(
     registry: CIFRegistry = Depends(get_registry),
+    principal: Principal = Depends(get_current_principal),
+    security: SecurityService = Depends(get_security_service),
 ) -> list[DecisionSummary]:
-    return registry.decision_service.list_results()
+    return filter_visible_items(
+        principal,
+        security,
+        "decision",
+        registry.decision_service.list_results(),
+        lambda d: d.decision_id,
+    )
 
 
 @router.get(
@@ -102,7 +139,10 @@ def list_monitored_decisions(
 def get_decision_audit(
     decision_id: str,
     registry: CIFRegistry = Depends(get_registry),
+    principal: Principal = Depends(get_current_principal),
+    security: SecurityService = Depends(get_security_service),
 ) -> DecisionAuditTrailRecord:
+    security.assert_can_read(principal, "decision", decision_id)
     return registry.monitoring_service.get_decision_audit_trail(
         decision_id,
         decision_service=registry.decision_service,
@@ -120,14 +160,27 @@ def get_decision_audit(
 def run_monitoring_check(
     request: MonitoringRunRequest,
     registry: CIFRegistry = Depends(get_registry),
+    principal: Principal = Depends(get_current_principal),
+    workspace_pool: WorkspaceRegistryPool = Depends(get_workspace_pool),
 ) -> MonitoringRunResultRecord:
-    return registry.monitoring_service.run_monitoring(
-        request,
-        recommendation_service=registry.recommendation_service,
-        reliability_service=registry.reliability_service,
-        predictive_service=registry.predictive_service,
-        dataframe_loader=lambda ds_id, ver="raw": _load_df(registry, ds_id, ver),
+    if principal.is_user and principal.user_id:
+        workspace_pool.check_storage_quota(principal.user_id)
+    slot = (
+        workspace_pool.acquire_user_compute_slot(principal.user_id, operation="monitoring.run")
+        if principal.is_user and principal.user_id
+        else nullcontext()
     )
+    with slot:
+        rec = registry.monitoring_service.run_monitoring(
+            request,
+            recommendation_service=registry.recommendation_service,
+            reliability_service=registry.reliability_service,
+            predictive_service=registry.predictive_service,
+            dataframe_loader=lambda ds_id, ver="raw": _load_df(registry, ds_id, ver),
+        )
+        if principal.is_user and principal.user_id:
+            workspace_pool.measure_storage_bytes(principal.user_id)
+        return sanitize_artifact_paths(rec, principal)
 
 
 @router.get(
@@ -137,8 +190,16 @@ def run_monitoring_check(
 )
 def list_monitoring_alerts(
     registry: CIFRegistry = Depends(get_registry),
+    principal: Principal = Depends(get_current_principal),
+    security: SecurityService = Depends(get_security_service),
 ) -> list[MonitoringAlertRecord]:
-    return registry.monitoring_service.list_alerts()
+    return filter_visible_items(
+        principal,
+        security,
+        "monitoring_alert",
+        registry.monitoring_service.list_alerts(),
+        lambda a: a.alert_id,
+    )
 
 
 @router.get(
@@ -149,7 +210,10 @@ def list_monitoring_alerts(
 def get_monitoring_alert(
     alert_id: str,
     registry: CIFRegistry = Depends(get_registry),
+    principal: Principal = Depends(get_current_principal),
+    security: SecurityService = Depends(get_security_service),
 ) -> MonitoringAlertRecord:
+    security.assert_can_read(principal, "monitoring_alert", alert_id)
     return registry.monitoring_service.get_alert(alert_id)
 
 
@@ -162,11 +226,24 @@ def get_monitoring_alert(
 def trigger_reassessment(
     request: ReassessmentRequest,
     registry: CIFRegistry = Depends(get_registry),
+    principal: Principal = Depends(get_current_principal),
+    workspace_pool: WorkspaceRegistryPool = Depends(get_workspace_pool),
 ) -> ReassessmentEventRecord:
-    return registry.monitoring_service.trigger_reassessment(
-        request,
-        recommendation_service=registry.recommendation_service,
+    if principal.is_user and principal.user_id:
+        workspace_pool.check_storage_quota(principal.user_id)
+    slot = (
+        workspace_pool.acquire_user_compute_slot(principal.user_id, operation="monitoring.reassess")
+        if principal.is_user and principal.user_id
+        else nullcontext()
     )
+    with slot:
+        rec = registry.monitoring_service.trigger_reassessment(
+            request,
+            recommendation_service=registry.recommendation_service,
+        )
+        if principal.is_user and principal.user_id:
+            workspace_pool.measure_storage_bytes(principal.user_id)
+        return sanitize_artifact_paths(rec, principal)
 
 
 @router.get(
@@ -176,5 +253,13 @@ def trigger_reassessment(
 )
 def list_monitoring_events(
     registry: CIFRegistry = Depends(get_registry),
+    principal: Principal = Depends(get_current_principal),
+    security: SecurityService = Depends(get_security_service),
 ) -> list[MonitoringRunResultRecord]:
-    return registry.monitoring_service.list_events()
+    return filter_visible_items(
+        principal,
+        security,
+        "monitoring_event",
+        registry.monitoring_service.list_events(),
+        lambda e: e.monitoring_id,
+    )

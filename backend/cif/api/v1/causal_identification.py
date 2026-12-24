@@ -7,6 +7,8 @@ from fastapi import APIRouter, Depends, Query, status
 from cif.api.v1.deps import get_registry
 from cif.causal_estimation.validator import revalidate_identification_for_estimation
 from cif.core.registry import CIFRegistry
+from cif.security import Principal, SecurityService, get_current_principal, get_security_service
+from cif.security.guards import filter_visible_items, guard_demo_execution, register_if_reviewer_sandbox
 from cif.schemas.causal_identification import (
     AdjustmentSetCandidate,
     CausalQuery,
@@ -96,7 +98,12 @@ def list_identification_methods(
 def validate_causal_query(
     query: CausalQuery,
     registry: CIFRegistry = Depends(get_registry),
+    principal: Principal = Depends(get_current_principal),
+    security: SecurityService = Depends(get_security_service),
 ) -> CausalQueryValidationReport:
+    security.assert_can_read(principal, "dataset", query.dataset_id)
+    if query.graph_id:
+        security.assert_can_read(principal, "causal_graph", query.graph_id)
     dataset_meta = registry.get_dataset_metadata(query.dataset_id)
     df, _, _ = registry.get_dataframe(query.dataset_id, query.dataset_version)
     return registry.causal_identification_service.validate_query(
@@ -117,24 +124,31 @@ def validate_causal_query(
 def run_causal_identification(
     query: CausalQuery,
     registry: CIFRegistry = Depends(get_registry),
+    principal: Principal = Depends(get_current_principal),
+    security: SecurityService = Depends(get_security_service),
 ) -> IdentificationResultRecord:
-    dataset_meta = registry.get_dataset_metadata(query.dataset_id)
-    df, _, _ = registry.get_dataframe(query.dataset_id, query.dataset_version)
-    schema_hash = (
-        dataset_meta.provenance.extra_metadata.get("sha256_checksum")
-        or dataset_meta.provenance.config_hash
-        if dataset_meta.provenance
-        else None
-    )
-    record = registry.causal_identification_service.run_identification(
-        query,
-        df,
-        dataset_meta,
-        schema_hash=schema_hash,
-        discovery_service=registry.causal_discovery_service,
-        domain_registry=registry.domains,
-    )
-    return _attach_revalidation(record, registry)
+    refs: list[tuple[str, str | None]] = [("dataset", query.dataset_id)]
+    if query.graph_id:
+        refs.append(("causal_graph", query.graph_id))
+    with guard_demo_execution(principal, security, refs=refs):
+        dataset_meta = registry.get_dataset_metadata(query.dataset_id)
+        df, _, _ = registry.get_dataframe(query.dataset_id, query.dataset_version)
+        schema_hash = (
+            dataset_meta.provenance.extra_metadata.get("sha256_checksum")
+            or dataset_meta.provenance.config_hash
+            if dataset_meta.provenance
+            else None
+        )
+        record = registry.causal_identification_service.run_identification(
+            query,
+            df,
+            dataset_meta,
+            schema_hash=schema_hash,
+            discovery_service=registry.causal_discovery_service,
+            domain_registry=registry.domains,
+        )
+        register_if_reviewer_sandbox(principal, security, "identification", record.identification_id, registry=registry)
+        return _attach_revalidation(record, registry)
 
 
 @router.get(
@@ -150,13 +164,16 @@ def list_identification_results(
         description="If true, return only results where is_identifiable is true.",
     ),
     registry: CIFRegistry = Depends(get_registry),
+    principal: Principal = Depends(get_current_principal),
+    security: SecurityService = Depends(get_security_service),
 ) -> list[IdentificationResultRecord]:
     records = registry.causal_identification_service.list_results(
         dataset_id=dataset_id,
         graph_id=graph_id,
         identifiable_only=identifiable_only,
     )
-    return [_attach_revalidation(rec, registry) for rec in records]
+    visible = filter_visible_items(principal, security, "identification", records, lambda r: r.identification_id)
+    return [_attach_revalidation(rec, registry) for rec in visible]
 
 
 @router.get(
@@ -167,7 +184,10 @@ def list_identification_results(
 def get_identification_result(
     identification_id: str,
     registry: CIFRegistry = Depends(get_registry),
+    principal: Principal = Depends(get_current_principal),
+    security: SecurityService = Depends(get_security_service),
 ) -> IdentificationResultRecord:
+    security.assert_can_read(principal, "identification", identification_id)
     record = registry.causal_identification_service.get_result(identification_id)
     return _attach_revalidation(record, registry)
 
@@ -180,5 +200,8 @@ def get_identification_result(
 def list_adjustment_sets(
     identification_id: str,
     registry: CIFRegistry = Depends(get_registry),
+    principal: Principal = Depends(get_current_principal),
+    security: SecurityService = Depends(get_security_service),
 ) -> list[AdjustmentSetCandidate]:
+    security.assert_can_read(principal, "identification", identification_id)
     return registry.causal_identification_service.get_adjustment_sets(identification_id)

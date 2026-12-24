@@ -6,6 +6,8 @@ from fastapi import APIRouter, Depends, status
 
 from cif.api.v1.deps import get_registry
 from cif.core.registry import CIFRegistry
+from cif.security import Principal, SecurityService, get_current_principal, get_security_service
+from cif.security.guards import filter_visible_items, guard_demo_execution, register_if_reviewer_sandbox
 from cif.schemas.counterfactual import (
     CounterfactualRequest,
     CounterfactualResultRecord,
@@ -106,7 +108,12 @@ def list_scm_methods(
 def validate_scm_config(
     config: SCMConfig,
     registry: CIFRegistry = Depends(get_registry),
+    principal: Principal = Depends(get_current_principal),
+    security: SecurityService = Depends(get_security_service),
 ) -> SCMValidationReport:
+    security.assert_can_read(principal, "dataset", config.dataset_id)
+    if config.graph_id:
+        security.assert_can_read(principal, "causal_graph", config.graph_id)
     dataset_meta = registry.get_dataset_metadata(config.dataset_id)
     df, _, _ = registry.get_dataframe(config.dataset_id, config.dataset_version)
     return registry.counterfactual_service.validate_scm_config(
@@ -128,25 +135,32 @@ def validate_scm_config(
 def fit_scm(
     config: SCMConfig,
     registry: CIFRegistry = Depends(get_registry),
+    principal: Principal = Depends(get_current_principal),
+    security: SecurityService = Depends(get_security_service),
 ) -> SCMModelRecord:
-    dataset_meta = registry.get_dataset_metadata(config.dataset_id)
-    df, _, _ = registry.get_dataframe(config.dataset_id, config.dataset_version)
-    schema_hash = (
-        dataset_meta.provenance.extra_metadata.get("sha256_checksum")
-        or dataset_meta.provenance.config_hash
-        if dataset_meta.provenance
-        else None
-    )
-    record = registry.counterfactual_service.fit_scm(
-        config,
-        df,
-        dataset_meta,
-        schema_hash=schema_hash,
-        discovery_service=registry.causal_discovery_service,
-        identification_service=registry.causal_identification_service,
-        domain_registry=registry.domains,
-    )
-    return _attach_runtime_state(record, registry)
+    refs: list[tuple[str, str | None]] = [("dataset", config.dataset_id)]
+    if config.graph_id:
+        refs.append(("causal_graph", config.graph_id))
+    with guard_demo_execution(principal, security, refs=refs):
+        dataset_meta = registry.get_dataset_metadata(config.dataset_id)
+        df, _, _ = registry.get_dataframe(config.dataset_id, config.dataset_version)
+        schema_hash = (
+            dataset_meta.provenance.extra_metadata.get("sha256_checksum")
+            or dataset_meta.provenance.config_hash
+            if dataset_meta.provenance
+            else None
+        )
+        record = registry.counterfactual_service.fit_scm(
+            config,
+            df,
+            dataset_meta,
+            schema_hash=schema_hash,
+            discovery_service=registry.causal_discovery_service,
+            identification_service=registry.causal_identification_service,
+            domain_registry=registry.domains,
+        )
+        register_if_reviewer_sandbox(principal, security, "scm", record.scm_id, registry=registry)
+        return _attach_runtime_state(record, registry)
 
 
 @router.get(
@@ -156,8 +170,17 @@ def fit_scm(
 )
 def list_scms(
     registry: CIFRegistry = Depends(get_registry),
+    principal: Principal = Depends(get_current_principal),
+    security: SecurityService = Depends(get_security_service),
 ) -> list[SCMModelRecord]:
-    return [_attach_runtime_state(rec, registry) for rec in registry.counterfactual_service.list_scms()]
+    scms = filter_visible_items(
+        principal,
+        security,
+        "scm",
+        registry.counterfactual_service.list_scms(),
+        lambda r: r.scm_id,
+    )
+    return [_attach_runtime_state(rec, registry) for rec in scms]
 
 
 @router.get(
@@ -168,7 +191,10 @@ def list_scms(
 def get_scm_metadata(
     scm_id: str,
     registry: CIFRegistry = Depends(get_registry),
+    principal: Principal = Depends(get_current_principal),
+    security: SecurityService = Depends(get_security_service),
 ) -> SCMModelRecord:
+    security.assert_can_read(principal, "scm", scm_id)
     return _attach_runtime_state(registry.counterfactual_service.get_scm(scm_id), registry)
 
 
@@ -180,7 +206,10 @@ def get_scm_metadata(
 def get_scm_equations(
     scm_id: str,
     registry: CIFRegistry = Depends(get_registry),
+    principal: Principal = Depends(get_current_principal),
+    security: SecurityService = Depends(get_security_service),
 ) -> list[StructuralEquationSpec]:
+    security.assert_can_read(principal, "scm", scm_id)
     return registry.counterfactual_service.get_scm_equations(scm_id)
 
 
@@ -192,7 +221,10 @@ def get_scm_equations(
 def validate_intervention(
     request: InterventionRequest,
     registry: CIFRegistry = Depends(get_registry),
+    principal: Principal = Depends(get_current_principal),
+    security: SecurityService = Depends(get_security_service),
 ) -> InterventionValidationReport:
+    security.assert_can_read(principal, "scm", request.scm_id)
     scm = registry.counterfactual_service.get_scm(request.scm_id)
     dataset_meta = registry.get_dataset_metadata(scm.dataset_id)
     return registry.counterfactual_service.validate_intervention(
@@ -211,15 +243,23 @@ def validate_intervention(
 def run_intervention(
     request: InterventionRequest,
     registry: CIFRegistry = Depends(get_registry),
+    principal: Principal = Depends(get_current_principal),
+    security: SecurityService = Depends(get_security_service),
 ) -> InterventionResultRecord:
-    scm = registry.counterfactual_service.get_scm(request.scm_id)
-    dataset_meta = registry.get_dataset_metadata(scm.dataset_id)
-    return registry.counterfactual_service.run_intervention(
-        request,
-        dataset_meta,
-        domain_registry=registry.domains,
-        identification_service=registry.causal_identification_service,
-    )
+    # Check SCM authorization BEFORE service lookup to prevent ID-existence probing (H3)
+    with guard_demo_execution(principal, security, refs=[("scm", request.scm_id)]):
+        scm = registry.counterfactual_service.get_scm(request.scm_id)
+        if not principal.is_admin:
+            security.assert_can_execute_demo(principal, "dataset", scm.dataset_id)
+        dataset_meta = registry.get_dataset_metadata(scm.dataset_id)
+        rec = registry.counterfactual_service.run_intervention(
+            request,
+            dataset_meta,
+            domain_registry=registry.domains,
+            identification_service=registry.causal_identification_service,
+        )
+        register_if_reviewer_sandbox(principal, security, "counterfactual_run", rec.run_id, registry=registry)
+        return rec
 
 
 @router.post(
@@ -231,15 +271,23 @@ def run_intervention(
 def run_individual_counterfactual(
     request: CounterfactualRequest,
     registry: CIFRegistry = Depends(get_registry),
+    principal: Principal = Depends(get_current_principal),
+    security: SecurityService = Depends(get_security_service),
 ) -> CounterfactualResultRecord:
-    scm = registry.counterfactual_service.get_scm(request.scm_id)
-    dataset_meta = registry.get_dataset_metadata(scm.dataset_id)
-    return registry.counterfactual_service.run_counterfactual(
-        request,
-        dataset_meta,
-        domain_registry=registry.domains,
-        identification_service=registry.causal_identification_service,
-    )
+    # Check SCM authorization BEFORE service lookup to prevent ID-existence probing (H3)
+    with guard_demo_execution(principal, security, refs=[("scm", request.scm_id)]):
+        scm = registry.counterfactual_service.get_scm(request.scm_id)
+        if not principal.is_admin:
+            security.assert_can_execute_demo(principal, "dataset", scm.dataset_id)
+        dataset_meta = registry.get_dataset_metadata(scm.dataset_id)
+        rec = registry.counterfactual_service.run_counterfactual(
+            request,
+            dataset_meta,
+            domain_registry=registry.domains,
+            identification_service=registry.causal_identification_service,
+        )
+        register_if_reviewer_sandbox(principal, security, "counterfactual_run", rec.run_id, registry=registry)
+        return rec
 
 
 @router.get(
@@ -249,8 +297,16 @@ def run_individual_counterfactual(
 )
 def list_counterfactual_runs(
     registry: CIFRegistry = Depends(get_registry),
+    principal: Principal = Depends(get_current_principal),
+    security: SecurityService = Depends(get_security_service),
 ) -> list[CounterfactualRunSummary]:
-    return registry.counterfactual_service.list_runs()
+    return filter_visible_items(
+        principal,
+        security,
+        "counterfactual_run",
+        registry.counterfactual_service.list_runs(),
+        lambda r: r.run_id,
+    )
 
 
 @router.get(
@@ -261,7 +317,10 @@ def list_counterfactual_runs(
 def get_counterfactual_run(
     run_id: str,
     registry: CIFRegistry = Depends(get_registry),
+    principal: Principal = Depends(get_current_principal),
+    security: SecurityService = Depends(get_security_service),
 ) -> InterventionResultRecord | CounterfactualResultRecord:
+    security.assert_can_read(principal, "counterfactual_run", run_id)
     return registry.counterfactual_service.get_run(run_id)
 
 
@@ -273,7 +332,14 @@ def get_counterfactual_run(
 def get_counterfactual_diagnostics(
     run_id: str,
     registry: CIFRegistry = Depends(get_registry),
+    principal: Principal = Depends(get_current_principal),
+    security: SecurityService = Depends(get_security_service),
 ) -> InterventionDiagnosticsReport | SCMDiagnosticsReport:
+    if not (
+        security.can_read_artifact(principal, "counterfactual_run", run_id)
+        or security.can_read_artifact(principal, "scm", run_id)
+    ):
+        security.assert_can_read(principal, "counterfactual_run", run_id)
     return registry.counterfactual_service.get_diagnostics(run_id)
 
 
@@ -285,5 +351,9 @@ def get_counterfactual_diagnostics(
 def compare_interventions(
     payload: InterventionComparisonRequest,
     registry: CIFRegistry = Depends(get_registry),
+    principal: Principal = Depends(get_current_principal),
+    security: SecurityService = Depends(get_security_service),
 ) -> InterventionComparisonReport:
-    return registry.counterfactual_service.compare_interventions(payload.run_ids)
+    refs = [("counterfactual_run", rid) for rid in payload.run_ids]
+    with guard_demo_execution(principal, security, refs=refs):
+        return registry.counterfactual_service.compare_interventions(payload.run_ids)

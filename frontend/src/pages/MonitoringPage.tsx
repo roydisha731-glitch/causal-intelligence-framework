@@ -10,6 +10,7 @@ import type {
   MonitoringAlertRecord,
   MonitoringRunResultRecord,
   RecommendationSummary,
+  RoleCapabilities,
 } from '../types/cif';
 
 interface MonitoringPageProps {
@@ -19,6 +20,7 @@ interface MonitoringPageProps {
   feedbackList: HumanFeedbackRecord[];
   alerts: MonitoringAlertRecord[];
   events: MonitoringRunResultRecord[];
+  capabilities?: RoleCapabilities;
   onDataUpdated: () => Promise<void>;
 }
 
@@ -29,8 +31,10 @@ export function MonitoringPage({
   feedbackList,
   alerts,
   events,
+  capabilities,
   onDataUpdated,
 }: MonitoringPageProps) {
+  const canSubmitFeedback = capabilities ? capabilities.can_submit_monitoring_feedback : true;
   const [recId, setRecId] = useState(recommendations[0]?.recommendation_id ?? '');
   const [reviewerId, setReviewerId] = useState('domain_reviewer_01');
   const [humanDecision, setHumanDecision] = useState<'accepted' | 'rejected' | 'modified' | 'not_applicable'>('accepted');
@@ -185,10 +189,11 @@ export function MonitoringPage({
         <button
           type="button"
           className="cif-btn cif-btn-primary"
-          disabled={busy || !recId}
+          disabled={!canSubmitFeedback || busy || !recId}
+          title={canSubmitFeedback ? undefined : 'Submitting human feedback requires Admin permissions'}
           onClick={() => void submitFeedback()}
         >
-          <ClipboardCheck size={15} /> Submit Human Feedback
+          <ClipboardCheck size={15} /> {canSubmitFeedback ? 'Submit Human Feedback' : 'Feedback Submission (Admin Only)'}
         </button>
       </section>
 
@@ -230,10 +235,12 @@ export function MonitoringPage({
         <button
           type="button"
           className="cif-btn cif-btn-secondary"
-          disabled={busy || !recId}
+          disabled={!canSubmitFeedback || busy || !recId}
+          title={canSubmitFeedback ? undefined : 'Recording outcomes and running monitoring require Admin permissions'}
           onClick={() => void recordOutcomeAndMonitor()}
         >
-          <Activity size={15} /> Record Outcome &amp; Run Monitoring
+          <Activity size={15} />{' '}
+          {canSubmitFeedback ? 'Record Outcome & Run Monitoring' : 'Outcome Monitoring (Admin Only)'}
         </button>
       </section>
 

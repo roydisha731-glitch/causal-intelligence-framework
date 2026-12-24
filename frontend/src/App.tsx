@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
+import { AuthModal } from './components/AuthModal';
 import { CapabilityWorkspaceShell } from './components/CapabilityWorkspaceShell';
 import { PersistentCifLogo } from './components/CifAnimatedLogo';
 import { Layout } from './components/Layout';
 import { detectReducedMotion, WelcomeSplash } from './components/WelcomeSplash';
 import { AbstentionPage } from './pages/AbstentionPage';
+import { AccessGovernancePage } from './pages/AccessGovernancePage';
+import { AccountSecurityPage } from './pages/AccountSecurityPage';
 import { CausalDiscoveryPage } from './pages/CausalDiscoveryPage';
 import { CausalEstimationPage } from './pages/CausalEstimationPage';
 import { CausalIdentificationPage } from './pages/CausalIdentificationPage';
@@ -15,17 +18,21 @@ import { DomainsPage } from './pages/DomainsPage';
 import { EvidencePage } from './pages/EvidencePage';
 import { ExperimentsPage } from './pages/ExperimentsPage';
 import { ExplainabilityPage } from './pages/ExplainabilityPage';
+import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
 import { MonitoringPage } from './pages/MonitoringPage';
+import { PersonalResultsPage } from './pages/PersonalResultsPage';
 import { PipelineArchitecturePage } from './pages/PipelineArchitecturePage';
 import { PredictivePage } from './pages/PredictivePage';
 import { ProjectOverviewPage } from './pages/ProjectOverviewPage';
 import { RecommendationsPage } from './pages/RecommendationsPage';
 import { ReliabilityPage } from './pages/ReliabilityPage';
+import { SignUpPage } from './pages/SignUpPage';
 import { SystemStatusPage } from './pages/SystemStatusPage';
 import { cifApi } from './services/api';
 import type {
   AbstentionSummary,
   AlgorithmDescriptor,
+  AuthMeResponse,
   BackendModuleDescriptor,
   CounterfactualRunSummary,
   DatasetMetadata,
@@ -155,6 +162,9 @@ export function App({ initialSkipWelcome = false }: AppProps = {}) {
 
   const [selectedDomain, setSelectedDomain] = useState<DomainType>('healthcare');
   const [initialLoading, setInitialLoading] = useState<boolean>(true);
+  const [auth, setAuth] = useState<AuthMeResponse | null>(null);
+  const [authModalOpen, setAuthModalOpen] = useState<boolean>(false);
+  const [passwordResetToken, setPasswordResetToken] = useState<string>('');
 
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [stages, setStages] = useState<PipelineStageDescriptor[]>([]);
@@ -246,6 +256,26 @@ export function App({ initialSkipWelcome = false }: AppProps = {}) {
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const token = params.get('reset_token')?.trim();
+      if (token) {
+        setPasswordResetToken(token);
+        setActivePage('forgot_password');
+        setShowWelcome(false);
+        setLogoMode('docked');
+        params.delete('reset_token');
+        const nextQuery = params.toString();
+        const cleanUrl = `${window.location.pathname}${nextQuery ? `?${nextQuery}` : ''}${window.location.hash}`;
+        window.history.replaceState({}, document.title, cleanUrl);
+      }
+    } catch {
+      // Ignore malformed query string
+    }
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
     const win = window as Window & { __CIF_REPLAY_WELCOME__?: () => void };
     win.__CIF_REPLAY_WELCOME__ = handleReplayWelcome;
     const onReplayEvent = () => handleReplayWelcome();
@@ -270,6 +300,13 @@ export function App({ initialSkipWelcome = false }: AppProps = {}) {
 
   const loadBackendData = useCallback(async () => {
     try {
+      const authRes = await cifApi.getAuthMe().catch(() => null);
+      if (authRes && typeof authRes.role === 'string') {
+        setAuth(authRes);
+        cifApi.setCsrfToken(authRes.csrf_token ?? null);
+      }
+      const isPublicRbac = authRes?.auth_mode === 'rbac' && authRes.role === 'public_viewer';
+
       const [
         healthRes,
         stagesRes,
@@ -347,9 +384,9 @@ export function App({ initialSkipWelcome = false }: AppProps = {}) {
         cifApi.getAbstentionGates().catch(() => []),
         cifApi.getAbstentionResults().catch(() => []),
         cifApi.getRecommendationResults().catch(() => []),
-        cifApi.getHumanFeedback().catch(() => []),
-        cifApi.getMonitoringAlerts().catch(() => []),
-        cifApi.getMonitoringEvents().catch(() => []),
+        isPublicRbac ? Promise.resolve([]) : cifApi.getHumanFeedback().catch(() => []),
+        isPublicRbac ? Promise.resolve([]) : cifApi.getMonitoringAlerts().catch(() => []),
+        isPublicRbac ? Promise.resolve([]) : cifApi.getMonitoringEvents().catch(() => []),
       ]);
       setAlgorithms(algosRes);
       setModels(modelsRes);
@@ -393,8 +430,14 @@ export function App({ initialSkipWelcome = false }: AppProps = {}) {
   }, [loadBackendData]);
 
   const refreshDatasets = useCallback(async () => {
-    const updated = await cifApi.getDatasets();
+    const [updated, authRes] = await Promise.all([
+      cifApi.getDatasets(),
+      cifApi.getAuthMe().catch(() => null),
+    ]);
     setDatasets(updated);
+    if (authRes && typeof authRes.role === 'string') {
+      setAuth(authRes);
+    }
   }, []);
 
   const refreshExperiments = useCallback(async () => {
@@ -544,15 +587,50 @@ export function App({ initialSkipWelcome = false }: AppProps = {}) {
         />
       )}
 
+      <AuthModal
+        open={authModalOpen}
+        onClose={() => setAuthModalOpen(false)}
+        onAuthenticated={(nextAuth) => {
+          setAuth(nextAuth);
+          cifApi.setCsrfToken(nextAuth.csrf_token);
+          if (activePage === 'signup' || activePage === 'forgot_password') {
+            setActivePage('dashboard');
+          }
+          void loadBackendData();
+        }}
+        onOpenSignUp={() => handleNavigate('signup')}
+        onOpenForgotPassword={() => handleNavigate('forgot_password')}
+      />
+
       <Layout
         activePage={activePage}
         onNavigate={handleNavigate}
         selectedDomain={selectedDomain}
         health={health}
+        auth={auth}
+        onOpenAuthModal={() => setAuthModalOpen(true)}
+        onLogout={() => {
+          void cifApi
+            .logout()
+            .catch(() => null)
+            .finally(() => {
+              cifApi.setCsrfToken(null);
+              if (
+                activePage === 'access_governance' ||
+                activePage === 'account_security' ||
+                activePage === 'personal_results'
+              ) {
+                setActivePage('dashboard');
+              }
+              void loadBackendData();
+            });
+        }}
         onReplayWelcome={handleReplayWelcome}
       >
         {activePage === 'dashboard' && (
           <DashboardPage
+            auth={auth}
+            onOpenAuthModal={() => setAuthModalOpen(true)}
             health={health}
             domains={domains}
             datasets={datasets}
@@ -584,6 +662,7 @@ export function App({ initialSkipWelcome = false }: AppProps = {}) {
           <DatasetsPage
             datasets={datasets}
             selectedDomain={selectedDomain}
+            capabilities={auth?.capabilities}
             onDatasetRegistered={refreshDatasets}
             onNavigateWorkspace={handleNavigate}
           />
@@ -596,6 +675,7 @@ export function App({ initialSkipWelcome = false }: AppProps = {}) {
             algorithms={algorithms}
             models={models}
             jobs={jobs}
+            capabilities={auth?.capabilities}
             onModelTrained={refreshPredictive}
           />
         )}
@@ -835,6 +915,7 @@ export function App({ initialSkipWelcome = false }: AppProps = {}) {
             feedbackList={feedbackList}
             alerts={monitoringAlerts}
             events={monitoringEvents}
+            capabilities={auth?.capabilities}
             onDataUpdated={refreshMonitoring}
           />
         )}
@@ -852,6 +933,7 @@ export function App({ initialSkipWelcome = false }: AppProps = {}) {
           <ExperimentsPage
             experiments={experiments}
             selectedDomain={selectedDomain}
+            capabilities={auth?.capabilities}
             onExperimentCreated={refreshExperiments}
           />
         )}
@@ -862,6 +944,70 @@ export function App({ initialSkipWelcome = false }: AppProps = {}) {
             modules={modules}
             apiError={apiError}
             onRefresh={loadBackendData}
+          />
+        )}
+        {activePage === 'access_governance' && auth?.role === 'admin' && (
+          <AccessGovernancePage
+            datasets={datasets}
+            discoveryResults={discoveryResults}
+            identifications={identificationResults}
+            estimations={estimationResults}
+            decisions={decisionHistory}
+            recommendations={recommendationHistory}
+            experiments={experiments}
+          />
+        )}
+
+        {/* Unified Registration, Password Recovery & Personal Workspace Pages */}
+        {activePage === 'signup' && (
+          <SignUpPage
+            onRegistered={(nextAuth) => {
+              setAuth(nextAuth);
+              cifApi.setCsrfToken(nextAuth.csrf_token);
+              handleNavigate('dashboard');
+              void loadBackendData();
+            }}
+            onNavigateSignIn={() => setAuthModalOpen(true)}
+            onNavigateForgotPassword={() => handleNavigate('forgot_password')}
+          />
+        )}
+        {activePage === 'forgot_password' && (
+          <ForgotPasswordPage
+            initialResetToken={passwordResetToken}
+            onPasswordResetComplete={() => {
+              setPasswordResetToken('');
+              handleNavigate('dashboard');
+              setAuthModalOpen(true);
+            }}
+            onNavigateSignIn={() => setAuthModalOpen(true)}
+          />
+        )}
+        {activePage === 'account_security' && auth?.authenticated && (
+          <AccountSecurityPage
+            auth={auth}
+            onAccountDeleted={() => {
+              handleNavigate('dashboard');
+              void loadBackendData();
+            }}
+            onLoggedOutAll={() => {
+              handleNavigate('dashboard');
+              void loadBackendData();
+            }}
+          />
+        )}
+        {activePage === 'personal_results' && auth?.authenticated && (
+          <PersonalResultsPage
+            auth={auth}
+            datasets={datasets}
+            models={models}
+            discoveryResults={discoveryResults}
+            identifications={identificationResults}
+            estimations={estimationResults}
+            decisions={decisionHistory}
+            recommendations={recommendationHistory}
+            experiments={experiments}
+            onNavigate={handleNavigate}
+            onRefreshAll={loadBackendData}
           />
         )}
       </Layout>

@@ -454,6 +454,40 @@ describe('CIFApiClient frontend/backend connectivity', () => {
       'Fallback'
     );
     expect(formatApiError(pydanticErr, 'Fallback')).toContain('alpha: Input should be less than 0.5');
+
+    // Nested FastAPI HTTPException detail objects (e.g., 503 email delivery errors) are extracted cleanly
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        new Response(
+          JSON.stringify({
+            detail: {
+              error_code: 'EMAIL_PROVIDER_NOT_CONFIGURED',
+              message:
+                'Verification email delivery is not configured on this CIF server. Please contact the administrator.',
+            },
+          }),
+          { status: 503, headers: { 'Content-Type': 'application/json' } }
+        )
+      )
+    );
+    try {
+      await client.register({
+        full_name: 'Test User',
+        email: 'user@example.org',
+        date_of_birth: '1992-01-01',
+        password: 'StrongPassword2026!',
+        confirm_password: 'StrongPassword2026!',
+      });
+      expect.unreachable('Expected 503 email config error to throw CIFApiError');
+    } catch (err) {
+      expect(err).toBeInstanceOf(CIFApiError);
+      const apiErr = err as CIFApiError;
+      expect(apiErr.status).toBe(503);
+      expect(apiErr.errorCode).toBe('EMAIL_PROVIDER_NOT_CONFIGURED');
+      expect(apiErr.message).toContain('Verification email delivery is not configured');
+      expect(formatApiError(err, 'Fallback')).toContain('EMAIL_PROVIDER_NOT_CONFIGURED');
+    }
   });
 
   it('resolves same-origin relative API base in production browser sessions when VITE_API_BASE_URL is unset', () => {

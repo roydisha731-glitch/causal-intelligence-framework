@@ -1315,14 +1315,14 @@ export function CausalEstimationPage({
                   · control={validationReport.control_count ?? '—'}
                 </div>
                 {validationReport.errors.length > 0 && (
-                  <ul className="cif-list" style={{ color: '#fda4af' }}>
+                  <ul className="cif-list" style={{ color: '#881330' }}>
                     {validationReport.errors.map((e) => (
                       <li key={e}>{e}</li>
                     ))}
                   </ul>
                 )}
                 {validationReport.warnings.length > 0 && (
-                  <ul className="cif-list" style={{ color: '#fcd34d' }}>
+                  <ul className="cif-list" style={{ color: '#7c470b' }}>
                     {validationReport.warnings.map((w) => (
                       <li key={w}>{w}</li>
                     ))}
@@ -1376,7 +1376,7 @@ export function CausalEstimationPage({
                     </span>
                   </div>
                 )}
-                <p style={{ fontSize: '0.84rem', color: '#fcd34d', marginBottom: 0, marginTop: '0.75rem' }}>
+                <p style={{ fontSize: '0.84rem', color: '#7c470b', marginBottom: 0, marginTop: '0.75rem' }}>
                   {activeResult.epistemic_disclaimer}
                 </p>
               </div>
@@ -1659,7 +1659,7 @@ export function CausalEstimationPage({
                       </div>
                     </div>
                   </div>
-                  <p style={{ color: '#fbbf24', fontSize: '0.84rem', margin: 0 }}>
+                  <p style={{ color: '#7c470b', fontSize: '0.84rem', margin: 0 }}>
                     {comparison.interpretation_note}
                   </p>
                 </div>

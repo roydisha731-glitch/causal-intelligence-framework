@@ -10,6 +10,9 @@ from cif.api.v1.deps import get_app_settings, get_registry
 from cif.core.config import CIFSettings
 from cif.core.registry import CIFRegistry
 from cif.schemas.pipeline import HealthResponse
+from cif.security import Principal, get_current_principal
+from cif.security.email import create_email_provider
+from cif.security.pii import active_pii_cipher_name
 
 router = APIRouter(tags=["System & Health"])
 
@@ -41,10 +44,11 @@ def liveness_probe() -> dict[str, str]:
     return {"status": "alive"}
 
 
-@router.get("/health/ready", summary="Container readiness probe verifying storage accessibility")
-def readiness_probe(
-    settings: CIFSettings = Depends(get_app_settings),
-    registry: CIFRegistry = Depends(get_registry),
+def build_readiness_response(
+    *,
+    settings: CIFSettings,
+    registry: CIFRegistry,
+    principal: Principal | None = None,
 ) -> dict[str, Any]:
     """Verify persistent storage directories exist and are writable before accepting traffic."""
     required_dirs = {
@@ -55,6 +59,8 @@ def readiness_probe(
         "decisions_storage": registry.decisions_storage_dir,
         "dataset_intelligence_storage": registry.dataset_intelligence_storage_dir,
         "pipeline_runs_storage": registry.pipeline_runs_storage_dir,
+        "security_storage": settings.security_db_path.parent,
+        "user_workspaces_storage": settings.user_workspaces_dir,
     }
     unwritable: list[str] = []
     for name, path in required_dirs.items():
@@ -76,10 +82,51 @@ def readiness_probe(
             },
         )
 
-    return {
+    is_prod = settings.environment.strip().lower() == "production"
+    email_provider = create_email_provider(settings)
+    email_ready = bool(getattr(email_provider, "is_configured", email_provider.provider_name != "unconfigured"))
+    pii_key_ready = bool(settings.pii_encryption_key) or not is_prod
+    otp_pepper_ready = bool(settings.otp_pepper) or not is_prod
+    # Registration requires PII encryption key (not email); email delivery is required only for password recovery links.
+    registration_ready = pii_key_ready
+    password_recovery_email_ready = email_ready and otp_pepper_ready
+
+    is_admin = bool(principal.is_admin) if principal is not None else False
+    expose_internal_diagnostics = (not is_prod) or (settings.resolved_auth_mode != "rbac") or is_admin
+
+    multiuser_readiness: dict[str, Any] = {
+        "registration_ready": registration_ready,
+        "password_recovery_email_ready": password_recovery_email_ready,
+    }
+    if expose_internal_diagnostics:
+        multiuser_readiness.update(
+            {
+                "email_provider": email_provider.provider_name,
+                "email_configured": email_ready,
+                "email_config_issue": getattr(email_provider, "configuration_issue", None),
+                "pii_encryption_key_configured": bool(settings.pii_encryption_key),
+                "pii_cipher": active_pii_cipher_name(),
+                "otp_pepper_configured": bool(settings.otp_pepper),
+            }
+        )
+
+    payload: dict[str, Any] = {
         "status": "ready",
         "environment": settings.environment,
         "auth_enabled": settings.auth_enabled,
+        "auth_mode": settings.resolved_auth_mode,
         "pipeline_stages_registered": len(registry.stages),
-        "datasets_hydrated": len(registry.datasets),
+        "multiuser_readiness": multiuser_readiness,
     }
+    if settings.resolved_auth_mode != "rbac" or is_admin:
+        payload["datasets_hydrated"] = len(registry.datasets)
+    return payload
+
+
+@router.get("/health/ready", summary="Container readiness probe verifying storage accessibility")
+def readiness_probe(
+    settings: CIFSettings = Depends(get_app_settings),
+    registry: CIFRegistry = Depends(get_registry),
+    principal: Principal = Depends(get_current_principal),
+) -> dict[str, Any]:
+    return build_readiness_response(settings=settings, registry=registry, principal=principal)

@@ -6,10 +6,12 @@ import uuid
 
 from fastapi import APIRouter, Depends, status
 
-from cif.api.v1.deps import get_registry
+from cif.api.v1.deps import get_registry, get_workspace_pool
 from cif.core.exceptions import ResourceNotFoundError
 from cif.core.registry import CIFRegistry
 from cif.schemas.pipeline import ExperimentCreateRequest, ExperimentRecord, ExperimentStatus
+from cif.security import Principal, SecurityService, WorkspaceRegistryPool, get_current_principal, get_security_service
+from cif.security.guards import filter_visible_items
 
 router = APIRouter(prefix="/experiments", tags=["Experiment Management"])
 
@@ -19,8 +21,18 @@ router = APIRouter(prefix="/experiments", tags=["Experiment Management"])
     response_model=list[ExperimentRecord],
     summary="List registered experiment configurations",
 )
-def list_experiments(registry: CIFRegistry = Depends(get_registry)) -> list[ExperimentRecord]:
-    return list(registry.experiments.values())
+def list_experiments(
+    registry: CIFRegistry = Depends(get_registry),
+    principal: Principal = Depends(get_current_principal),
+    security: SecurityService = Depends(get_security_service),
+) -> list[ExperimentRecord]:
+    return filter_visible_items(
+        principal,
+        security,
+        "experiment",
+        registry.experiments.values(),
+        lambda exp: exp.experiment_id,
+    )
 
 
 @router.post(
@@ -32,7 +44,11 @@ def list_experiments(registry: CIFRegistry = Depends(get_registry)) -> list[Expe
 def register_experiment(
     payload: ExperimentCreateRequest,
     registry: CIFRegistry = Depends(get_registry),
+    principal: Principal = Depends(get_current_principal),
+    workspace_pool: WorkspaceRegistryPool = Depends(get_workspace_pool),
 ) -> ExperimentRecord:
+    if principal.is_user and principal.user_id:
+        workspace_pool.check_storage_quota(principal.user_id)
     experiment_id = f"exp-{uuid.uuid4().hex[:8]}"
     record = ExperimentRecord(
         experiment_id=experiment_id,
@@ -48,6 +64,8 @@ def register_experiment(
         results_available=False,
     )
     registry.register_experiment(record)
+    if principal.is_user and principal.user_id:
+        workspace_pool.measure_storage_bytes(principal.user_id)
     return record
 
 
@@ -59,7 +77,10 @@ def register_experiment(
 def get_experiment(
     experiment_id: str,
     registry: CIFRegistry = Depends(get_registry),
+    principal: Principal = Depends(get_current_principal),
+    security: SecurityService = Depends(get_security_service),
 ) -> ExperimentRecord:
+    security.assert_can_read(principal, "experiment", experiment_id)
     record = registry.experiments.get(experiment_id)
     if record is None:
         raise ResourceNotFoundError("Experiment", experiment_id)

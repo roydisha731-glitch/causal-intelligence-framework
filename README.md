@@ -16,6 +16,114 @@
 
 ---
 
+## CIF Platform Architecture & Scientific Workflow
+
+The Causal Intelligence Framework (CIF) pairs its **Causal Observatory** visual identity (original CIF emblem, burgundy `#59171B`, blush `#FED7B8`, and warm ivory surfaces) with a fail-closed multi-user access layer, isolated per-user and reviewer workspaces, and a six-stage operational scientific pipeline powering eight analytical workspaces.
+
+> For the detailed multi-layer architecture, role isolation diagram, 6-stage / 8-workspace mapping, and explicit implemented-vs-planned capability boundaries, see [`docs/architecture/platform-workflow.md`](docs/architecture/platform-workflow.md).
+
+```mermaid
+flowchart TB
+    %% CIF Brand Palette: Burgundy #59171B | Blush #FED7B8 | Warm Ivory #FBF7F2
+    classDef brand fill:#59171B,stroke:#3D0F12,color:#FED7B8,stroke-width:2px
+    classDef access fill:#7A2328,stroke:#59171B,color:#FED7B8,stroke-width:1.5px
+    classDef workspace fill:#FBF7F2,stroke:#59171B,color:#3B1114,stroke-width:1.5px
+    classDef science fill:#FED7B8,stroke:#59171B,color:#3B1114,stroke-width:1.5px
+    classDef gate fill:#FFF4EC,stroke:#8C2D19,color:#59171B,stroke-width:2px
+    classDef storage fill:#F3EAE3,stroke:#59171B,color:#3B1114,stroke-width:1.5px
+    classDef planned fill:#F7F3F0,stroke:#8C6D62,color:#5A433B,stroke-width:1.5px,stroke-dasharray: 5 5
+
+    subgraph ENTRY["1. Entry, Unified Authentication & Role Access"]
+        direction LR
+        PUBLIC["Public Landing & Showcase — Read-Only Published Artifacts"]:::brand
+        AUTH["Unified Email + Password Auth — Immediate Registration (Role.USER), HttpOnly Session + CSRF"]:::access
+        RECOVERY["Password Recovery — Expiring Single-Use Reset Link (Env-Configured SMTP/Resend)"]:::planned
+        PUBLIC --> AUTH
+        AUTH -.-> RECOVERY
+    end
+
+    subgraph ROLES["2. Roles, Governance & Physical Isolation"]
+        direction LR
+        ADMIN["Admin — Full Platform, User Promotion/Demotion, Artifact Publishing & Audit"]:::brand
+        REVIEWER["Academic Reviewer — Approved Demo Datasets + Isolated Reviewer Sandbox"]:::access
+        USER["Registered User — Self-Registered Private Workspace & Quota Limits"]:::access
+
+        GOV["Admin Governance — Visibility (private / reviewer_demo / published_public) & Sandbox Purge"]:::workspace
+        REV_ISO["Reviewer Sandbox — reviewer_sandboxes/user_id (Read-Only Demos, Compute Caps)"]:::workspace
+        USR_ISO["User Workspace — workspaces/users/user_id (Isolated CIFRegistry, Quotas)"]:::workspace
+
+        ADMIN --> GOV
+        REVIEWER --> REV_ISO
+        USER --> USR_ISO
+    end
+
+    AUTH --> ADMIN
+    AUTH --> REVIEWER
+    AUTH --> USER
+
+    subgraph PREP["3. Data Intelligence & Preparation (Stage 1)"]
+        direction LR
+        INGEST["Dataset Ingestion & Registry — CSV/XLSX/JSON + SHA-256 Snapshotting"]:::science
+        INTEL["Dataset Intelligence — Schema/Type Profiling, Missingness, Domain & Role Inference"]:::science
+        CLEAN["Explicit Data Preparation — Declared Missing-Data Policy (No Silent Imputation)"]:::science
+        INGEST --> INTEL --> CLEAN
+    end
+
+    GOV --> INGEST
+    REV_ISO --> INGEST
+    USR_ISO --> INGEST
+
+    subgraph CAUSAL["4. Causal Discovery, Identification, Estimation & Counterfactuals (Stages 3–5)"]
+        direction LR
+        DISC["Causal Discovery — PC, GES, Bootstrap Stability, Temporal & Domain Constraints (DAG / CPDAG)"]:::science
+        IDENT["Causal Identification — Backdoor / Frontdoor / IV Check & CPDAG Invariance Guard"]:::gate
+        EST["Effect Estimation (Backdoor Only) — G-Comp, IPTW, PSM, AIPW, Linear Adjustment + Positivity"]:::science
+        SCM["SCM & Counterfactuals (DAG Only) — Linear Additive-Noise SCM, do-Interventions & AAP Counterfactuals"]:::science
+        DISC --> IDENT
+        IDENT -- "Identifiable (Backdoor)" --> EST
+        DISC -- "Validated DAG Only" --> SCM
+    end
+
+    subgraph DECISION["5. Predictive, Explainability, Reliability, Evidence & Decision Support (Stages 2 & 6)"]
+        direction LR
+        PRED["Predictive Engine — Associational-Only Models & Calibration Splits"]:::science
+        XAI["Explainability & Reliability — SHAP/Permutation, Causal Pathways, Calibration & Shift Audits"]:::science
+        EVID["Evidence & Robustness — Refutation Tests, E-Value, Rosenbaum & Specification Sensitivity"]:::science
+        DEC["Decision Intelligence — Utility, Costs, MCDA & Constrained Optimization"]:::science
+        ABSTAIN["Mandatory Abstention Gate — Blocks Unverified Recommendations & Issues Evidence Requests"]:::gate
+        REC["Explainable Recommendations & Human Feedback — Monitoring, Alerts & Stage 15->2 Signals"]:::science
+        PRED --> XAI
+        XAI --> DEC
+        EVID --> DEC
+        DEC --> ABSTAIN
+        ABSTAIN -- "Gates Passed" --> REC
+    end
+
+    CLEAN --> DISC
+    CLEAN --> PRED
+    IDENT -- "Refused / Unidentified" --> ABSTAIN
+    EST --> EVID
+    SCM --> XAI
+
+    subgraph OUTPUTS["6. Outputs, Visualizations, Persistence & Security Audit"]
+        direction LR
+        VIZ["Observatory UI — React Flow Causal Graphs, Plotly Diagnostics & Decision Views"]:::storage
+        PERSIST["Immutable Artifact Storage — JSON/CSV Runs & Models under CIF_DATA_ROOT (Paths Redacted for Non-Admins)"]:::storage
+        AUDIT["SQLite WAL Security & Audit Ledger — Users, Sessions, Visibility, Compute & Audit Events"]:::storage
+        PLANNED_SCALE["Planned / Not Yet Implemented — Multi-Worker Redis/PostgreSQL Scaling & Automated PDF Export"]:::planned
+    end
+
+    REC --> VIZ
+    EST --> PERSIST
+    SCM --> PERSIST
+    REC --> PERSIST
+    GOV --> AUDIT
+    AUTH --> AUDIT
+    PERSIST -. "Future Scaling" .-> PLANNED_SCALE
+```
+
+---
+
 ## Monorepo Structure
 
 ```text
@@ -118,6 +226,7 @@ npm run dev
 
 ## Documentation Index
 
+- [Platform Architecture & Scientific Workflow](docs/architecture/platform-workflow.md) — Complete end-to-end CIF architecture flowchart, unified authentication & role isolation boundaries, 6-stage / 8-workspace mapping, and explicit implemented-vs-planned capability boundaries.
 - [System Architecture](docs/system_architecture.md) — Full 15-stage architecture, parallel predictive/causal branches, integration points, mandatory Stage 13 abstention gate, and Stage 15 → Stage 2 controlled feedback loop.
 - [Common Data Contracts](docs/data_contracts.md) — Pydantic v2 schemas across Stages 1–15, epistemic invariants, missing-data policies, cost provenance, and audit-trail contracts.
 - [Development Roadmap](docs/development_roadmap.md) — Complete 10-phase implementation history and future empirical validation milestones.

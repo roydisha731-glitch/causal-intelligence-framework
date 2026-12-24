@@ -6,6 +6,13 @@ from fastapi import APIRouter, Depends, Query, status
 
 from cif.api.v1.deps import get_registry
 from cif.core.registry import CIFRegistry
+from cif.security import Principal, SecurityService, get_current_principal, get_security_service
+from cif.security.guards import (
+    assert_can_read_refs,
+    filter_visible_items,
+    guard_demo_execution,
+    register_if_reviewer_sandbox,
+)
 from cif.schemas.reliability import (
     CausalReliabilityRequest,
     CounterfactualReliabilityRequest,
@@ -50,7 +57,22 @@ def list_reliability_methods(
 def validate_reliability_request(
     request: ReliabilityValidationRequest,
     registry: CIFRegistry = Depends(get_registry),
+    principal: Principal = Depends(get_current_principal),
+    security: SecurityService = Depends(get_security_service),
 ) -> ReliabilityValidationReport:
+    assert_can_read_refs(
+        principal,
+        security,
+        [
+            ("model", request.model_id),
+            ("identification", request.identification_id),
+            ("estimation", request.estimation_id),
+            ("scm", request.scm_id),
+            ("counterfactual_run", request.run_id),
+            ("dataset", request.reference_dataset_id),
+            ("dataset", request.evaluation_dataset_id),
+        ],
+    )
     return registry.reliability_service.validate_request(
         request,
         predictive_service=registry.predictive_service,
@@ -70,18 +92,27 @@ def validate_reliability_request(
 def evaluate_predictive_reliability(
     request: PredictiveReliabilityRequest,
     registry: CIFRegistry = Depends(get_registry),
+    principal: Principal = Depends(get_current_principal),
+    security: SecurityService = Depends(get_security_service),
 ) -> ReliabilityResultRecord:
-    model_meta = registry.predictive_service.get_model(request.model_id)
-    is_external = request.evaluation_dataset_id is not None
-    ds_id = request.evaluation_dataset_id or model_meta.dataset_id
-    ds_ver = request.evaluation_dataset_version if is_external else model_meta.dataset_version
-    df = _load_df(registry, ds_id, ds_ver)
-    return registry.reliability_service.evaluate_predictive(
-        request,
-        predictive_service=registry.predictive_service,
-        df=df,
-        is_external_eval_dataset=is_external,
-    )
+    refs: list[tuple[str, str | None]] = [
+        ("model", request.model_id),
+        ("dataset", request.evaluation_dataset_id),
+    ]
+    with guard_demo_execution(principal, security, refs=refs):
+        model_meta = registry.predictive_service.get_model(request.model_id)
+        is_external = request.evaluation_dataset_id is not None
+        ds_id = request.evaluation_dataset_id or model_meta.dataset_id
+        ds_ver = request.evaluation_dataset_version if is_external else model_meta.dataset_version
+        df = _load_df(registry, ds_id, ds_ver)
+        rec = registry.reliability_service.evaluate_predictive(
+            request,
+            predictive_service=registry.predictive_service,
+            df=df,
+            is_external_eval_dataset=is_external,
+        )
+        register_if_reviewer_sandbox(principal, security, "reliability", rec.reliability_id, registry=registry)
+        return rec
 
 
 @router.post(
@@ -93,14 +124,19 @@ def evaluate_predictive_reliability(
 def evaluate_predictive_calibration(
     request: PredictiveCalibrationRequest,
     registry: CIFRegistry = Depends(get_registry),
+    principal: Principal = Depends(get_current_principal),
+    security: SecurityService = Depends(get_security_service),
 ) -> ReliabilityResultRecord:
-    model_meta = registry.predictive_service.get_model(request.model_id)
-    df = _load_df(registry, model_meta.dataset_id, model_meta.dataset_version)
-    return registry.reliability_service.evaluate_calibration(
-        request,
-        predictive_service=registry.predictive_service,
-        df=df,
-    )
+    with guard_demo_execution(principal, security, refs=[("model", request.model_id)]):
+        model_meta = registry.predictive_service.get_model(request.model_id)
+        df = _load_df(registry, model_meta.dataset_id, model_meta.dataset_version)
+        rec = registry.reliability_service.evaluate_calibration(
+            request,
+            predictive_service=registry.predictive_service,
+            df=df,
+        )
+        register_if_reviewer_sandbox(principal, security, "reliability", rec.reliability_id, registry=registry)
+        return rec
 
 
 @router.post(
@@ -112,14 +148,19 @@ def evaluate_predictive_calibration(
 def evaluate_predictive_uncertainty(
     request: PredictiveUncertaintyRequest,
     registry: CIFRegistry = Depends(get_registry),
+    principal: Principal = Depends(get_current_principal),
+    security: SecurityService = Depends(get_security_service),
 ) -> ReliabilityResultRecord:
-    model_meta = registry.predictive_service.get_model(request.model_id)
-    df = _load_df(registry, model_meta.dataset_id, model_meta.dataset_version)
-    return registry.reliability_service.evaluate_predictive_uncertainty(
-        request,
-        predictive_service=registry.predictive_service,
-        df=df,
-    )
+    with guard_demo_execution(principal, security, refs=[("model", request.model_id)]):
+        model_meta = registry.predictive_service.get_model(request.model_id)
+        df = _load_df(registry, model_meta.dataset_id, model_meta.dataset_version)
+        rec = registry.reliability_service.evaluate_predictive_uncertainty(
+            request,
+            predictive_service=registry.predictive_service,
+            df=df,
+        )
+        register_if_reviewer_sandbox(principal, security, "reliability", rec.reliability_id, registry=registry)
+        return rec
 
 
 @router.post(
@@ -131,12 +172,21 @@ def evaluate_predictive_uncertainty(
 def evaluate_causal_reliability(
     request: CausalReliabilityRequest,
     registry: CIFRegistry = Depends(get_registry),
+    principal: Principal = Depends(get_current_principal),
+    security: SecurityService = Depends(get_security_service),
 ) -> ReliabilityResultRecord:
-    return registry.reliability_service.evaluate_causal(
-        request,
-        identification_service=registry.causal_identification_service,
-        estimation_service=registry.causal_estimation_service,
-    )
+    refs: list[tuple[str, str | None]] = [
+        ("identification", getattr(request, "identification_id", None)),
+        ("estimation", getattr(request, "estimation_id", None)),
+    ]
+    with guard_demo_execution(principal, security, refs=refs):
+        rec = registry.reliability_service.evaluate_causal(
+            request,
+            identification_service=registry.causal_identification_service,
+            estimation_service=registry.causal_estimation_service,
+        )
+        register_if_reviewer_sandbox(principal, security, "reliability", rec.reliability_id, registry=registry)
+        return rec
 
 
 @router.post(
@@ -148,14 +198,19 @@ def evaluate_causal_reliability(
 def evaluate_scm_reliability(
     request: SCMReliabilityRequest,
     registry: CIFRegistry = Depends(get_registry),
+    principal: Principal = Depends(get_current_principal),
+    security: SecurityService = Depends(get_security_service),
 ) -> ReliabilityResultRecord:
-    scm = registry.counterfactual_service.get_scm(request.scm_id)
-    df = _load_df(registry, scm.dataset_id, scm.dataset_version)
-    return registry.reliability_service.evaluate_scm(
-        request,
-        counterfactual_service=registry.counterfactual_service,
-        df=df,
-    )
+    with guard_demo_execution(principal, security, refs=[("scm", request.scm_id)]):
+        scm = registry.counterfactual_service.get_scm(request.scm_id)
+        df = _load_df(registry, scm.dataset_id, scm.dataset_version)
+        rec = registry.reliability_service.evaluate_scm(
+            request,
+            counterfactual_service=registry.counterfactual_service,
+            df=df,
+        )
+        register_if_reviewer_sandbox(principal, security, "reliability", rec.reliability_id, registry=registry)
+        return rec
 
 
 @router.post(
@@ -167,11 +222,16 @@ def evaluate_scm_reliability(
 def evaluate_counterfactual_reliability(
     request: CounterfactualReliabilityRequest,
     registry: CIFRegistry = Depends(get_registry),
+    principal: Principal = Depends(get_current_principal),
+    security: SecurityService = Depends(get_security_service),
 ) -> ReliabilityResultRecord:
-    return registry.reliability_service.evaluate_counterfactual(
-        request,
-        counterfactual_service=registry.counterfactual_service,
-    )
+    with guard_demo_execution(principal, security, refs=[("counterfactual_run", request.run_id)]):
+        rec = registry.reliability_service.evaluate_counterfactual(
+            request,
+            counterfactual_service=registry.counterfactual_service,
+        )
+        register_if_reviewer_sandbox(principal, security, "reliability", rec.reliability_id, registry=registry)
+        return rec
 
 
 @router.post(
@@ -183,15 +243,25 @@ def evaluate_counterfactual_reliability(
 def evaluate_distribution_shift(
     request: DistributionShiftRequest,
     registry: CIFRegistry = Depends(get_registry),
+    principal: Principal = Depends(get_current_principal),
+    security: SecurityService = Depends(get_security_service),
 ) -> ReliabilityResultRecord:
-    ref_df = _load_df(registry, request.reference_dataset_id, request.reference_dataset_version)
-    eval_df = _load_df(registry, request.evaluation_dataset_id, request.evaluation_dataset_version)
-    return registry.reliability_service.evaluate_distribution_shift(
-        request,
-        ref_df=ref_df,
-        eval_df=eval_df,
-        predictive_service=registry.predictive_service,
-    )
+    refs: list[tuple[str, str | None]] = [
+        ("dataset", request.reference_dataset_id),
+        ("dataset", request.evaluation_dataset_id),
+        ("model", getattr(request, "model_id", None)),
+    ]
+    with guard_demo_execution(principal, security, refs=refs):
+        ref_df = _load_df(registry, request.reference_dataset_id, request.reference_dataset_version)
+        eval_df = _load_df(registry, request.evaluation_dataset_id, request.evaluation_dataset_version)
+        rec = registry.reliability_service.evaluate_distribution_shift(
+            request,
+            ref_df=ref_df,
+            eval_df=eval_df,
+            predictive_service=registry.predictive_service,
+        )
+        register_if_reviewer_sandbox(principal, security, "reliability", rec.reliability_id, registry=registry)
+        return rec
 
 
 @router.post(
@@ -203,15 +273,27 @@ def evaluate_distribution_shift(
 def evaluate_integrated_reliability(
     request: IntegratedReliabilityRequest,
     registry: CIFRegistry = Depends(get_registry),
+    principal: Principal = Depends(get_current_principal),
+    security: SecurityService = Depends(get_security_service),
 ) -> ReliabilityResultRecord:
-    return registry.reliability_service.evaluate_integrated(
-        request,
-        predictive_service=registry.predictive_service,
-        identification_service=registry.causal_identification_service,
-        estimation_service=registry.causal_estimation_service,
-        counterfactual_service=registry.counterfactual_service,
-        dataframe_loader=lambda ds_id, ver="raw": _load_df(registry, ds_id, ver),
-    )
+    refs: list[tuple[str, str | None]] = [
+        ("model", getattr(request, "model_id", None)),
+        ("identification", getattr(request, "identification_id", None)),
+        ("estimation", getattr(request, "estimation_id", None)),
+        ("scm", getattr(request, "scm_id", None)),
+        ("counterfactual_run", getattr(request, "run_id", None)),
+    ]
+    with guard_demo_execution(principal, security, refs=refs):
+        rec = registry.reliability_service.evaluate_integrated(
+            request,
+            predictive_service=registry.predictive_service,
+            identification_service=registry.causal_identification_service,
+            estimation_service=registry.causal_estimation_service,
+            counterfactual_service=registry.counterfactual_service,
+            dataframe_loader=lambda ds_id, ver="raw": _load_df(registry, ds_id, ver),
+        )
+        register_if_reviewer_sandbox(principal, security, "reliability", rec.reliability_id, registry=registry)
+        return rec
 
 
 @router.get(
@@ -223,11 +305,14 @@ def list_reliability_results(
     evaluation_type: str | None = Query(default=None),
     overall_status: str | None = Query(default=None),
     registry: CIFRegistry = Depends(get_registry),
+    principal: Principal = Depends(get_current_principal),
+    security: SecurityService = Depends(get_security_service),
 ) -> list[ReliabilitySummary]:
-    return registry.reliability_service.list_results(
+    items = registry.reliability_service.list_results(
         evaluation_type=evaluation_type,
         overall_status=overall_status,
     )
+    return filter_visible_items(principal, security, "reliability", items, lambda r: r.reliability_id)
 
 
 @router.get(
@@ -238,7 +323,10 @@ def list_reliability_results(
 def get_reliability_result(
     reliability_id: str,
     registry: CIFRegistry = Depends(get_registry),
+    principal: Principal = Depends(get_current_principal),
+    security: SecurityService = Depends(get_security_service),
 ) -> ReliabilityResultRecord:
+    security.assert_can_read(principal, "reliability", reliability_id)
     return registry.reliability_service.get_result(reliability_id)
 
 
@@ -250,5 +338,8 @@ def get_reliability_result(
 def get_reliability_diagnostics(
     reliability_id: str,
     registry: CIFRegistry = Depends(get_registry),
+    principal: Principal = Depends(get_current_principal),
+    security: SecurityService = Depends(get_security_service),
 ) -> ReliabilityDiagnosticsReport:
+    security.assert_can_read(principal, "reliability", reliability_id)
     return registry.reliability_service.get_diagnostics(reliability_id)

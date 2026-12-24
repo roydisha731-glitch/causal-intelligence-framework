@@ -754,14 +754,14 @@ export function CounterfactualPage({
                   {scmValReport.valid ? 'SCM Eligible' : 'SCM Ineligible / Refused'}
                 </span>
                 {scmValReport.errors.length > 0 && (
-                  <ul className="cif-list" style={{ color: '#fda4af' }}>
+                  <ul className="cif-list" style={{ color: '#881330' }}>
                     {scmValReport.errors.map((e) => (
                       <li key={e}>{e}</li>
                     ))}
                   </ul>
                 )}
                 {scmValReport.warnings.length > 0 && (
-                  <ul className="cif-list" style={{ color: '#fcd34d' }}>
+                  <ul className="cif-list" style={{ color: '#7c470b' }}>
                     {scmValReport.warnings.map((w) => (
                       <li key={w}>{w}</li>
                     ))}
@@ -862,7 +862,7 @@ export function CounterfactualPage({
                   </div>
                 )}
 
-                <p style={{ fontSize: '0.8rem', color: '#fcd34d', marginTop: 0 }}>
+                <p style={{ fontSize: '0.8rem', color: '#7c470b', marginTop: 0 }}>
                   <strong>Statistical Fit ≠ Causal Validity:</strong> {activeScm.diagnostics.model_fit_caveat}
                 </p>
                 <div className="cif-table-wrap">
@@ -1090,7 +1090,7 @@ export function CounterfactualPage({
                     </ul>
                   </div>
                 )}
-                <p style={{ fontSize: '0.8rem', color: '#fcd34d', margin: 0 }}>
+                <p style={{ fontSize: '0.8rem', color: '#7c470b', margin: 0 }}>
                   {activeIntervention.epistemic_disclaimer}
                 </p>
               </div>
@@ -1278,7 +1278,7 @@ export function CounterfactualPage({
                     </ul>
                   </div>
                 )}
-                <p style={{ fontSize: '0.8rem', color: '#fcd34d', margin: 0 }}>
+                <p style={{ fontSize: '0.8rem', color: '#7c470b', margin: 0 }}>
                   {activeCounterfactual.epistemic_disclaimer}
                 </p>
               </div>

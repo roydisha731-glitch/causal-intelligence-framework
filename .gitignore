@@ -53,13 +53,19 @@ secrets/
 *credentials*.json
 *secret*.json
 
-# Local Databases
+# Local Databases & Runtime Security / Reviewer Sandbox Stores
 *.db
+*.db-wal
+*.db-shm
+*.db-journal
 *.sqlite
 *.sqlite3
 *.sqlite3-journal
 *.sqlite3-wal
 *.sqlite3-shm
+/security/
+/reviewer_sandboxes/
+/workspaces/
 
 # Uploaded / Processed Local Data (preserve directory placeholders)
 data/raw/*

@@ -773,14 +773,14 @@ export function CausalIdentificationPage({
                   {validationReport.graph_structure_type ?? 'unknown'}
                 </div>
                 {validationReport.errors.length > 0 && (
-                  <ul className="cif-list" style={{ color: '#fda4af' }}>
+                  <ul className="cif-list" style={{ color: '#881330' }}>
                     {validationReport.errors.map((e) => (
                       <li key={e}>{e}</li>
                     ))}
                   </ul>
                 )}
                 {validationReport.warnings.length > 0 && (
-                  <ul className="cif-list" style={{ color: '#fcd34d' }}>
+                  <ul className="cif-list" style={{ color: '#7c470b' }}>
                     {validationReport.warnings.map((w) => (
                       <li key={w}>{w}</li>
                     ))}
@@ -827,7 +827,7 @@ export function CausalIdentificationPage({
                     {activeResult.status}
                   </span>
                 </div>
-                <p style={{ fontSize: '0.84rem', color: '#fcd34d', marginBottom: 0, marginTop: '0.75rem' }}>
+                <p style={{ fontSize: '0.84rem', color: '#7c470b', marginBottom: 0, marginTop: '0.75rem' }}>
                   {activeResult.epistemic_disclaimer}
                 </p>
               </div>
@@ -1206,7 +1206,7 @@ export function CausalIdentificationPage({
               {activeResult.failure_explanations.length > 0 && (
                 <div className="cif-card">
                   <h3>Identification Failure Explanations</h3>
-                  <ul className="cif-list" style={{ color: '#fda4af' }}>
+                  <ul className="cif-list" style={{ color: '#881330' }}>
                     {activeResult.failure_explanations.map((f) => (
                       <li key={f}>{f}</li>
                     ))}
@@ -1217,7 +1217,7 @@ export function CausalIdentificationPage({
               {activeResult.warnings.length > 0 && (
                 <div className="cif-card">
                   <h3>Warnings &amp; Scientific Integrity Notes</h3>
-                  <ul className="cif-list" style={{ color: '#fcd34d' }}>
+                  <ul className="cif-list" style={{ color: '#7c470b' }}>
                     {activeResult.warnings.map((w) => (
                       <li key={w}>{w}</li>
                     ))}

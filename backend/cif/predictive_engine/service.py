@@ -93,6 +93,33 @@ class PredictiveIntelligenceService(PredictiveEngineInterface):
         self.jobs: dict[str, TrainingJobStatus] = {}
         self.saved_configs: dict[str, PredictiveConfigRecord] = {}
         self._version_counters: dict[str, int] = {}
+        self._hydrate_persisted_models()
+
+    def _hydrate_persisted_models(self) -> None:
+        """Restore persisted TrainedModelMetadata records from disk across restarts/LRU evictions (M4)."""
+        models_dir = self.store.models_dir
+        if not models_dir.exists():
+            return
+        for meta_file in sorted(models_dir.glob("*/v*/metadata.json")):
+            try:
+                raw = json.loads(meta_file.read_text(encoding="utf-8"))
+                meta = TrainedModelMetadata.model_validate(raw)
+                # Point artifact_path to the actual local sibling model.joblib so moved/remounted volumes work
+                sibling_joblib = meta_file.parent / "model.joblib"
+                if sibling_joblib.exists():
+                    meta = meta.model_copy(update={"artifact_path": str(sibling_joblib)})
+                self.models[meta.model_id] = meta
+                series_key = f"{meta.dataset_id}:{meta.target_column}:{meta.algorithm.value}"
+                ver_num = 1
+                if meta.model_version.startswith("v") and meta.model_version[1:].isdigit():
+                    ver_num = int(meta.model_version[1:])
+                if ver_num > self._version_counters.get(series_key, 0):
+                    self._version_counters[series_key] = ver_num
+            except Exception as exc:
+                logger.warning(
+                    "Skipping unreadable persisted predictive model metadata",
+                    extra={"path": str(meta_file), "error": str(exc)},
+                )
 
     @property
     def module_id(self) -> str:

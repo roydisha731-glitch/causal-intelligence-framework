@@ -1092,14 +1092,14 @@ export function CausalDiscoveryPage({
                     {validationReport.valid ? 'Validation Passed' : 'Validation Failed'}
                   </span>
                   {validationReport.errors.length > 0 && (
-                    <ul className="cif-list" style={{ color: '#fda4af' }}>
+                    <ul className="cif-list" style={{ color: '#881330' }}>
                       {validationReport.errors.map((e) => (
                         <li key={e}>{e}</li>
                       ))}
                     </ul>
                   )}
                   {validationReport.warnings.length > 0 && (
-                    <ul className="cif-list" style={{ color: '#fcd34d' }}>
+                    <ul className="cif-list" style={{ color: '#7c470b' }}>
                       {validationReport.warnings.map((w) => (
                         <li key={w}>{w}</li>
                       ))}
@@ -1311,7 +1311,7 @@ export function CausalDiscoveryPage({
               {activeResult.stability_results && (
                 <div className="cif-card">
                   <h3>Bootstrap Edge Stability Assessment</h3>
-                  <p style={{ color: '#fbbf24', fontSize: '0.84rem', marginTop: 0 }}>
+                  <p style={{ color: '#7c470b', fontSize: '0.84rem', marginTop: 0 }}>
                     {activeResult.stability_disclaimer}
                   </p>
                   <div className="cif-table-wrap">
@@ -1410,7 +1410,7 @@ export function CausalDiscoveryPage({
                       </div>
                     </div>
                   </div>
-                  <p style={{ color: '#fbbf24', fontSize: '0.84rem', margin: 0 }}>
+                  <p style={{ color: '#7c470b', fontSize: '0.84rem', margin: 0 }}>
                     {comparison.interpretation_note}
                   </p>
                 </div>

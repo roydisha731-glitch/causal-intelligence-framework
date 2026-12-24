@@ -6,6 +6,8 @@ from fastapi import APIRouter, Depends, status
 
 from cif.api.v1.deps import get_registry
 from cif.core.registry import CIFRegistry
+from cif.security import Principal, SecurityService, get_current_principal, get_security_service
+from cif.security.guards import filter_visible_items, guard_demo_execution, register_if_reviewer_sandbox
 from cif.schemas.abstention import (
     AbstentionEvaluationRequest,
     AbstentionResultRecord,
@@ -37,15 +39,25 @@ def list_abstention_gates(
 def evaluate_abstention(
     request: AbstentionEvaluationRequest,
     registry: CIFRegistry = Depends(get_registry),
+    principal: Principal = Depends(get_current_principal),
+    security: SecurityService = Depends(get_security_service),
 ) -> AbstentionResultRecord:
-    return registry.abstention_service.evaluate(
-        request,
-        decision_service=registry.decision_service,
-        identification_service=registry.causal_identification_service,
-        estimation_service=registry.causal_estimation_service,
-        reliability_service=registry.reliability_service,
-        evidence_service=registry.evidence_service,
-    )
+    refs: list[tuple[str, str | None]] = [
+        ("decision", getattr(request, "decision_id", None)),
+        ("identification", getattr(request, "identification_id", None)),
+        ("estimation", getattr(request, "estimation_id", None)),
+    ]
+    with guard_demo_execution(principal, security, refs=refs):
+        rec = registry.abstention_service.evaluate(
+            request,
+            decision_service=registry.decision_service,
+            identification_service=registry.causal_identification_service,
+            estimation_service=registry.causal_estimation_service,
+            reliability_service=registry.reliability_service,
+            evidence_service=registry.evidence_service,
+        )
+        register_if_reviewer_sandbox(principal, security, "abstention", rec.abstention_id, registry=registry)
+        return rec
 
 
 @router.get(
@@ -55,8 +67,16 @@ def evaluate_abstention(
 )
 def list_abstention_results(
     registry: CIFRegistry = Depends(get_registry),
+    principal: Principal = Depends(get_current_principal),
+    security: SecurityService = Depends(get_security_service),
 ) -> list[AbstentionSummary]:
-    return registry.abstention_service.list_results()
+    return filter_visible_items(
+        principal,
+        security,
+        "abstention",
+        registry.abstention_service.list_results(),
+        lambda r: r.abstention_id,
+    )
 
 
 @router.get(
@@ -67,7 +87,10 @@ def list_abstention_results(
 def get_abstention_result(
     abstention_id: str,
     registry: CIFRegistry = Depends(get_registry),
+    principal: Principal = Depends(get_current_principal),
+    security: SecurityService = Depends(get_security_service),
 ) -> AbstentionResultRecord:
+    security.assert_can_read(principal, "abstention", abstention_id)
     return registry.abstention_service.get_result(abstention_id)
 
 
@@ -79,5 +102,8 @@ def get_abstention_result(
 def get_abstention_evidence_requests(
     abstention_id: str,
     registry: CIFRegistry = Depends(get_registry),
+    principal: Principal = Depends(get_current_principal),
+    security: SecurityService = Depends(get_security_service),
 ) -> list[EvidenceRequestItem]:
+    security.assert_can_read(principal, "abstention", abstention_id)
     return registry.abstention_service.get_evidence_requests(abstention_id)

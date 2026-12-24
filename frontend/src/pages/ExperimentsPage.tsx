@@ -3,19 +3,22 @@ import { FlaskConical, AlertTriangle } from 'lucide-react';
 import { PlotlyDiagnosticFrame } from '../components/PlotlyDiagnosticFrame';
 import { StatusBadge } from '../components/StatusBadge';
 import { cifApi, CIFApiError } from '../services/api';
-import type { DomainType, ExperimentRecord, MissingDataPolicy } from '../types/cif';
+import type { DomainType, ExperimentRecord, MissingDataPolicy, RoleCapabilities } from '../types/cif';
 
 interface ExperimentsPageProps {
   experiments: ExperimentRecord[];
   selectedDomain: DomainType;
+  capabilities?: RoleCapabilities;
   onExperimentCreated: () => Promise<void>;
 }
 
 export function ExperimentsPage({
   experiments,
   selectedDomain,
+  capabilities,
   onExperimentCreated,
 }: ExperimentsPageProps) {
+  const canRegisterExperiments = capabilities ? capabilities.can_manage_configs : true;
   const [name, setName] = useState('');
   const [domain, setDomain] = useState<DomainType>(selectedDomain);
   const [configPath, setConfigPath] = useState('experiments/configs/experiment_template.yaml');
@@ -69,7 +72,13 @@ export function ExperimentsPage({
       <div className="cif-grid cif-grid-2">
         <div className="cif-card">
           <h3>Register Reproducible Experiment Configuration</h3>
-          <form className="cif-form" onSubmit={handleSubmit}>
+          {!canRegisterExperiments ? (
+            <p className="cif-muted" role="note">
+              Registering new experiment configurations requires <strong>Admin</strong> permissions. Published
+              experiments remain available for read-only inspection below.
+            </p>
+          ) : (
+            <form className="cif-form" onSubmit={handleSubmit}>
             <div className="cif-field">
               <label htmlFor="exp-name">Experiment Title</label>
               <input
@@ -157,6 +166,7 @@ export function ExperimentsPage({
               <FlaskConical size={15} /> {submitting ? 'Registering...' : 'Register Experiment Config'}
             </button>
           </form>
+          )}
 
           {errorMsg && (
             <div className="cif-banner cif-banner-error" style={{ marginTop: '1rem' }}>

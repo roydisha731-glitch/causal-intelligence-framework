@@ -93,7 +93,7 @@ export function DataQualityPanel({ report, loading, error }: DataQualityPanelPro
 
       {report.quality_warnings.length > 0 && (
         <div className="cif-banner cif-banner-warning">
-          <AlertTriangle size={18} style={{ color: '#fbbf24', flexShrink: 0, marginTop: 2 }} />
+          <AlertTriangle size={18} style={{ color: 'var(--amber-accent)', flexShrink: 0, marginTop: 2 }} />
           <div>
             <strong>Data Quality Findings ({report.quality_warnings.length})</strong>
             <ul className="cif-list">
@@ -173,7 +173,7 @@ export function DataQualityPanel({ report, loading, error }: DataQualityPanelPro
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.9rem' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
                 <div>
-                  <div className="cif-mono" style={{ fontSize: '1rem', fontWeight: 700, color: '#ffffff' }}>
+                  <div className="cif-mono" style={{ fontSize: '1rem', fontWeight: 700, color: 'var(--brand-burgundy)' }}>
                     {activeFeature.name}
                   </div>
                   <div className="cif-mono" style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>

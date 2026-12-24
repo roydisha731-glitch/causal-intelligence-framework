@@ -3,12 +3,14 @@ import {
   AlertTriangle,
   BarChart3,
   CheckCircle2,
+  CopyPlus,
   Database,
   FileCheck2,
   FileUp,
   SlidersHorizontal,
   Sparkles,
   Table2,
+  Trash2,
 } from 'lucide-react';
 import { DataQualityPanel } from '../components/datasets/DataQualityPanel';
 import { DatasetIntelligenceProfilePanel } from '../components/datasets/DatasetIntelligenceProfilePanel';
@@ -26,11 +28,13 @@ import type {
   DomainType,
   MissingDataPolicy,
   PreprocessingResult,
+  RoleCapabilities,
 } from '../types/cif';
 
 interface DatasetsPageProps {
   datasets: DatasetMetadata[];
   selectedDomain: DomainType;
+  capabilities?: RoleCapabilities;
   onDatasetRegistered: () => Promise<void>;
   onNavigateWorkspace?: (pageId: NavPageId) => void;
 }
@@ -40,10 +44,19 @@ type DatasetTab = 'upload' | 'intelligence' | 'preview' | 'quality' | 'preproces
 export function DatasetsPage({
   datasets,
   selectedDomain,
+  capabilities,
   onDatasetRegistered,
   onNavigateWorkspace,
 }: DatasetsPageProps) {
+  const canUpload = capabilities ? capabilities.can_upload_datasets : true;
+  const canManageConfigs = capabilities ? capabilities.can_manage_configs : true;
+  const canDeleteOwn = Boolean(capabilities?.can_delete_own_artifacts);
+  const canCloneSamples = Boolean(capabilities?.can_clone_public_samples);
   const [activeTab, setActiveTab] = useState<DatasetTab>('upload');
+  const [publicSamples, setPublicSamples] = useState<Array<Record<string, unknown>>>([]);
+  const [workspaceActionBusy, setWorkspaceActionBusy] = useState<string | null>(null);
+  const [workspaceActionMsg, setWorkspaceActionMsg] = useState<string | null>(null);
+  const [workspaceActionErr, setWorkspaceActionErr] = useState<string | null>(null);
   const [selectedDatasetId, setSelectedDatasetId] = useState<string | null>(
     datasets[0]?.dataset_id ?? null
   );
@@ -82,6 +95,64 @@ export function DatasetsPage({
       setSelectedDatasetId(datasets[0].dataset_id);
     }
   }, [datasets, selectedDatasetId]);
+
+  useEffect(() => {
+    if (!canCloneSamples) return;
+    let active = true;
+    cifApi
+      .getPublicShowcase()
+      .then((res) => {
+        if (!active) return;
+        const clonable = (res.published_datasets || []).filter(
+          (ds) => Boolean(ds.allow_raw_preview) && typeof ds.dataset_id === 'string'
+        );
+        setPublicSamples(clonable);
+      })
+      .catch(() => {
+        if (active) setPublicSamples([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, [canCloneSamples]);
+
+  const handleCloneSample = async (sampleId: string) => {
+    setWorkspaceActionBusy(`clone:${sampleId}`);
+    setWorkspaceActionErr(null);
+    setWorkspaceActionMsg(null);
+    try {
+      const cloned = await cifApi.clonePublicSample(sampleId);
+      setWorkspaceActionMsg(`Cloned sample dataset into your private workspace as ${cloned.dataset_id}.`);
+      await onDatasetRegistered();
+      setSelectedDatasetId(cloned.dataset_id);
+    } catch (err) {
+      setWorkspaceActionErr(
+        err instanceof CIFApiError ? err.message : 'Unable to clone public sample dataset.'
+      );
+    } finally {
+      setWorkspaceActionBusy(null);
+    }
+  };
+
+  const handleDeleteOwnDataset = async (dsId: string) => {
+    setWorkspaceActionBusy(`del:${dsId}`);
+    setWorkspaceActionErr(null);
+    setWorkspaceActionMsg(null);
+    try {
+      await cifApi.deleteUserDataset(dsId);
+      setWorkspaceActionMsg(`Deleted dataset '${dsId}' and reclaimed workspace storage.`);
+      if (selectedDatasetId === dsId) {
+        setSelectedDatasetId(null);
+      }
+      await onDatasetRegistered();
+    } catch (err) {
+      setWorkspaceActionErr(
+        err instanceof CIFApiError ? err.message : 'Unable to delete dataset.'
+      );
+    } finally {
+      setWorkspaceActionBusy(null);
+    }
+  };
 
   const loadPreview = useCallback(
     async (dsId: string, version: string, offset: number) => {
@@ -322,15 +393,36 @@ export function DatasetsPage({
 
       {activeTab === 'upload' && (
         <div className="cif-datasets-layout">
-          <DatasetUploadPanel
-            selectedDomain={selectedDomain}
-            onUploadSuccess={handleUploadSuccess}
-          />
+          {canUpload ? (
+            <DatasetUploadPanel
+              selectedDomain={selectedDomain}
+              onUploadSuccess={handleUploadSuccess}
+            />
+          ) : (
+            <div className="cif-card" role="note" aria-label="Dataset upload restricted">
+              <h3>Dataset Ingestion Requires an Account</h3>
+              <p className="cif-muted">
+                Uploading new datasets requires a verified <strong>Registered User</strong> workspace
+                or <strong>Admin</strong> permissions. Sign in or create a free account to analyze your
+                own datasets, or inspect published public showcase datasets on the right.
+              </p>
+            </div>
+          )}
 
           <div className="cif-card">
             <h3 style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
               <Database size={17} color="var(--brand-burgundy)" /> Registered Datasets ({datasets.length})
             </h3>
+            {workspaceActionMsg && (
+              <div className="cif-alert cif-alert-success" role="status" style={{ marginBottom: 10 }}>
+                {workspaceActionMsg}
+              </div>
+            )}
+            {workspaceActionErr && (
+              <div className="cif-alert cif-alert-error" role="alert" style={{ marginBottom: 10 }}>
+                {workspaceActionErr}
+              </div>
+            )}
             {datasets.length === 0 ? (
               <div
                 style={{
@@ -411,6 +503,19 @@ export function DatasetsPage({
                               >
                                 Preprocess
                               </button>
+                              {canDeleteOwn && (
+                                <button
+                                  type="button"
+                                  className="cif-btn cif-btn-secondary"
+                                  style={{ padding: '0.28rem 0.55rem', fontSize: '0.75rem' }}
+                                  disabled={workspaceActionBusy === `del:${ds.dataset_id}`}
+                                  onClick={() => void handleDeleteOwnDataset(ds.dataset_id)}
+                                  aria-label={`Delete dataset ${ds.dataset_id}`}
+                                  title="Delete dataset from your private workspace"
+                                >
+                                  <Trash2 size={12} aria-hidden="true" /> Delete
+                                </button>
+                              )}
                             </div>
                           </td>
                         </tr>
@@ -418,6 +523,35 @@ export function DatasetsPage({
                     })}
                   </tbody>
                 </table>
+              </div>
+            )}
+
+            {canCloneSamples && publicSamples.length > 0 && (
+              <div className="cif-sample-clone-box">
+                <h4>
+                  <CopyPlus size={14} aria-hidden="true" /> Published Sample Datasets (Clone to Your Workspace)
+                </h4>
+                <div className="cif-sample-clone-list">
+                  {publicSamples.map((sample) => {
+                    const sid = String(sample.dataset_id);
+                    const sname = String(sample.name || sid);
+                    return (
+                      <div key={sid} className="cif-sample-clone-row">
+                        <div>
+                          <strong>{sname}</strong> <code className="cif-muted">{sid}</code>
+                        </div>
+                        <button
+                          type="button"
+                          className="cif-btn-secondary"
+                          disabled={workspaceActionBusy === `clone:${sid}`}
+                          onClick={() => void handleCloneSample(sid)}
+                        >
+                          {workspaceActionBusy === `clone:${sid}` ? 'Cloning…' : 'Clone Sample'}
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
             )}
           </div>
@@ -461,7 +595,8 @@ export function DatasetsPage({
       )}
 
       {activeTab === 'preprocessing' && (
-        <PreprocessingPanel
+        canManageConfigs ? (
+          <PreprocessingPanel
           dataset={activeDataset}
           processedVersions={processedVersions}
           onPreprocessComplete={handlePreprocessComplete}
@@ -471,6 +606,15 @@ export function DatasetsPage({
             setActiveTab('preview');
           }}
         />
+        ) : (
+          <div className="cif-card" role="note" aria-label="Preprocessing restricted">
+            <h3>Preprocessing Configuration (Admin Only)</h3>
+            <p className="cif-muted">
+              Modifying preprocessing configurations and materializing transformed datasets require{' '}
+              <strong>Admin</strong> permissions.
+            </p>
+          </div>
+        )
       )}
 
       {activeTab === 'schema' && (
