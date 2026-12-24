@@ -52,6 +52,7 @@ def _build_auth_me(
         authenticated=principal.authenticated,
         role=principal.role,
         auth_mode=security.auth_mode,
+        public_registration_enabled=security.settings.public_registration_enabled,
         user_id=principal.user_id,
         username=principal.username,
         full_name=principal.full_name,

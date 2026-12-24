@@ -187,6 +187,13 @@ class CIFSettings(BaseSettings):
     )
 
     # Phase 6: Multi-user registration, password recovery email links, PII protection & per-user quotas
+    public_registration_enabled: bool = Field(
+        default=True,
+        description=(
+            "Allow public self-registration via POST /api/v1/auth/register. "
+            "Set to false on ephemeral free-tier demonstration deployments without durable storage."
+        ),
+    )
     frontend_base_url: str = Field(
         default="http://localhost:5173",
         description="Public frontend origin used when constructing single-use password recovery links.",

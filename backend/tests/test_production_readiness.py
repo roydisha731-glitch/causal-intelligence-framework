@@ -184,3 +184,11 @@ def test_experiments_persist_across_registry_restart(tmp_path: Path) -> None:
         assert fetched.status_code == 200
         assert fetched.json()["experiment_id"] == created_id
         assert fetched.json()["name"] == "Production Persistence Verification"
+
+
+def test_backend_dockerfile_respects_dynamic_port() -> None:
+    """Render compatibility: backend/Dockerfile must bind dynamic ${PORT:-8000} rather than hardcoding --port 8000."""
+    dockerfile = Path(__file__).resolve().parents[1] / "Dockerfile"
+    text = dockerfile.read_text(encoding="utf-8")
+    assert "${PORT:-8000}" in text
+    assert '"--port", "8000"' not in text

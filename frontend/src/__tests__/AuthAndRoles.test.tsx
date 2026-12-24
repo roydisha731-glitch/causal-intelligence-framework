@@ -8,6 +8,8 @@ import { DatasetsPage } from '../pages/DatasetsPage';
 import { ExperimentsPage } from '../pages/ExperimentsPage';
 import { MonitoringPage } from '../pages/MonitoringPage';
 import { PredictivePage } from '../pages/PredictivePage';
+import { SignUpPage } from '../pages/SignUpPage';
+import { SystemStatusPage } from '../pages/SystemStatusPage';
 import { CIFApiClient } from '../services/api';
 import type { AuthMeResponse, DatasetMetadata, RoleCapabilities } from '../types/cif';
 
@@ -376,5 +378,103 @@ describe('Unified Authentication, CSRF, Admin Governance & Role-Aware UI', () =>
     expect(screen.getByRole('button', { name: /Sign In/i })).toBeInTheDocument();
     expect(screen.getByTestId('hero-cif-logo')).toBeInTheDocument();
     dashRes.unmount();
+  });
+
+  it('hides Sign Up actions and shows read-only notice when public_registration_enabled is false, plus wake-up retry banner', () => {
+    const demoDisabledAuth: AuthMeResponse = {
+      authenticated: false,
+      role: 'public_viewer',
+      auth_mode: 'rbac',
+      public_registration_enabled: false,
+      user_id: null,
+      username: null,
+      expires_at: null,
+      csrf_token: null,
+      capabilities: PUBLIC_CAPABILITIES,
+    };
+
+    const onRetry = vi.fn();
+    const wakeMsg =
+      'The CIF analytical backend is currently waking up or temporarily unreachable. On cloud demonstration deployments this can take 30–50 seconds after inactivity—please wait a moment and click Retry Connection.';
+
+    const layoutRes = render(
+      <Layout
+        activePage="data_intelligence"
+        onNavigate={vi.fn()}
+        selectedDomain="healthcare"
+        health={null}
+        auth={demoDisabledAuth}
+        apiError={wakeMsg}
+        onRetryConnection={onRetry}
+        onOpenAuthModal={vi.fn()}
+      >
+        <div>Demo Body</div>
+      </Layout>
+    );
+    expect(screen.queryByRole('button', { name: /Create account/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Sign Up/i })).not.toBeInTheDocument();
+    expect(screen.getByText(/Public account registration is currently disabled/i)).toBeInTheDocument();
+    expect(screen.queryByText(/uvicorn/i)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Retry Connection/i }));
+    expect(onRetry).toHaveBeenCalledTimes(1);
+    layoutRes.unmount();
+
+    const dashRes = render(
+      <DashboardPage
+        auth={demoDisabledAuth}
+        onOpenAuthModal={vi.fn()}
+        health={null}
+        domains={[]}
+        datasets={[]}
+        experiments={[]}
+        models={[]}
+        discoveryResults={[]}
+        identificationResults={[]}
+        estimationResults={[]}
+        scms={[]}
+        counterfactualRuns={[]}
+        explanationHistory={[]}
+        reliabilityHistory={[]}
+        evidenceHistory={[]}
+        decisionHistory={[]}
+        abstentionHistory={[]}
+        recommendationHistory={[]}
+        feedbackList={[]}
+        monitoringAlerts={[]}
+        monitoringEvents={[]}
+        selectedDomain="healthcare"
+        onNavigate={vi.fn()}
+      />
+    );
+    expect(screen.queryByRole('button', { name: /Create Free Workspace/i })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Explore Workspaces/i })).toBeInTheDocument();
+    expect(screen.getByTestId('hero-cif-logo')).toBeInTheDocument();
+    dashRes.unmount();
+
+    const modalRes = render(
+      <AuthModal open onClose={vi.fn()} onAuthenticated={vi.fn()} onOpenSignUp={undefined} />
+    );
+    expect(screen.queryByRole('button', { name: /Create a free workspace/i })).not.toBeInTheDocument();
+    modalRes.unmount();
+
+    const signupRes = render(
+      <SignUpPage
+        registrationEnabled={false}
+        onRegistered={vi.fn()}
+        onNavigateSignIn={vi.fn()}
+      />
+    );
+    expect(screen.getByText(/Public Registration Currently Disabled/i)).toBeInTheDocument();
+    expect(screen.queryByLabelText(/Date of Birth/i)).not.toBeInTheDocument();
+    signupRes.unmount();
+
+    const statusRetry = vi.fn().mockResolvedValue(undefined);
+    const statusRes = render(
+      <SystemStatusPage health={null} modules={[]} apiError={wakeMsg} onRefresh={statusRetry} />
+    );
+    expect(screen.queryByText(/uvicorn/i)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Retry Connection/i }));
+    expect(statusRetry).toHaveBeenCalledTimes(1);
+    statusRes.unmount();
   });
 });

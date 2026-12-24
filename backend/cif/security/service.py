@@ -321,6 +321,28 @@ class SecurityService:
         client_ip: str | None = None,
     ) -> tuple[Principal, str]:
         """Validate and immediately create an ordinary Role.USER account + authenticated session (no OTP)."""
+        if not self.settings.public_registration_enabled:
+            self.record_audit(
+                request_id=request_id,
+                actor_id=None,
+                actor_role=Role.PUBLIC_VIEWER.value,
+                action="auth.register",
+                resource_type="user",
+                status_code=403,
+                client_ip=client_ip,
+                outcome="denied",
+                details={"reason": "public_registration_disabled"},
+            )
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail={
+                    "error_code": "REGISTRATION_DISABLED",
+                    "message": (
+                        "Public self-registration is currently disabled on this CIF demonstration deployment."
+                    ),
+                },
+            )
+
         email = payload.email.strip().lower()
         if not _EMAIL_RE.match(email):
             raise HTTPException(

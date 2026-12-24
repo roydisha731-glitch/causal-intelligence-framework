@@ -2926,6 +2926,7 @@ export interface AuthMeResponse {
   authenticated: boolean;
   role: CIFRole;
   auth_mode: string;
+  public_registration_enabled?: boolean;
   user_id: string | null;
   username: string | null;
   full_name?: string | null;

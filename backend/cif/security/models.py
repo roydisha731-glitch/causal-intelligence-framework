@@ -101,6 +101,7 @@ class AuthMeResponse(BaseModel):
     authenticated: bool
     role: Role
     auth_mode: str
+    public_registration_enabled: bool = True
     user_id: str | None = None
     username: str | None = None
     full_name: str | None = None

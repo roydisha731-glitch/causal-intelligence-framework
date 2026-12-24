@@ -36,6 +36,8 @@ interface LayoutProps {
   selectedDomain: DomainType;
   health: HealthResponse | null;
   auth?: AuthMeResponse | null;
+  apiError?: string | null;
+  onRetryConnection?: () => void;
   onOpenAuthModal?: () => void;
   onLogout?: () => void;
   onReplayWelcome?: () => void;
@@ -115,6 +117,8 @@ export function Layout({
   selectedDomain,
   health,
   auth,
+  apiError,
+  onRetryConnection,
   onOpenAuthModal,
   onLogout,
   onReplayWelcome,
@@ -148,6 +152,7 @@ export function Layout({
     auth?.capabilities?.can_manage_users || auth?.capabilities?.can_publish_artifacts
   );
   const showPersonalAccount = Boolean(auth?.authenticated);
+  const registrationEnabled = auth?.public_registration_enabled !== false;
   const roleLabel =
     auth?.role === 'admin'
       ? auth.authenticated
@@ -370,7 +375,7 @@ export function Layout({
                   </>
                 ) : (
                   <>
-                    {auth.auth_mode === 'rbac' && (
+                    {auth.auth_mode === 'rbac' && registrationEnabled && (
                       <button
                         type="button"
                         className="cif-auth-action-btn cif-auth-action-accent"
@@ -402,20 +407,40 @@ export function Layout({
           </div>
         </header>
 
-        {!isDashboard && auth?.auth_mode === 'rbac' && auth.role === 'public_viewer' && (
-          <div className="cif-role-banner cif-role-banner-public" role="status">
+        {apiError && (
+          <div className="cif-role-banner cif-role-banner-public" role="alert">
             <span>
-              <strong>Public Showcase Mode (Read-Only):</strong> Showing explicitly published scientific artifacts.
-              Create an account to upload your own datasets and run real CIF causal analyses.
+              <strong>Backend Wake-Up Notice:</strong> {apiError}
             </span>
-            <div style={{ display: 'flex', gap: 8 }}>
+            {onRetryConnection && (
               <button
                 type="button"
                 className="cif-role-banner-btn"
-                onClick={() => handleSelect('signup')}
+                onClick={onRetryConnection}
               >
-                Create Account
+                Retry Connection
               </button>
+            )}
+          </div>
+        )}
+        {!isDashboard && auth?.auth_mode === 'rbac' && auth.role === 'public_viewer' && (
+          <div className="cif-role-banner cif-role-banner-public" role="status">
+            <span>
+              <strong>Public Showcase Mode (Read-Only):</strong>{' '}
+              {registrationEnabled
+                ? 'Showing explicitly published scientific artifacts. Create an account to upload your own datasets and run real CIF causal analyses.'
+                : 'Showing explicitly published scientific artifacts. Public account registration is currently disabled on this demonstration deployment.'}
+            </span>
+            <div style={{ display: 'flex', gap: 8 }}>
+              {registrationEnabled && (
+                <button
+                  type="button"
+                  className="cif-role-banner-btn"
+                  onClick={() => handleSelect('signup')}
+                >
+                  Create Account
+                </button>
+              )}
               {onOpenAuthModal && (
                 <button type="button" className="cif-role-banner-btn" onClick={onOpenAuthModal}>
                   Sign In

@@ -87,8 +87,8 @@ def build_readiness_response(
     email_ready = bool(getattr(email_provider, "is_configured", email_provider.provider_name != "unconfigured"))
     pii_key_ready = bool(settings.pii_encryption_key) or not is_prod
     otp_pepper_ready = bool(settings.otp_pepper) or not is_prod
-    # Registration requires PII encryption key (not email); email delivery is required only for password recovery links.
-    registration_ready = pii_key_ready
+    # Registration requires public registration enabled and PII encryption key; email is required only for recovery links.
+    registration_ready = bool(settings.public_registration_enabled) and pii_key_ready
     password_recovery_email_ready = email_ready and otp_pepper_ready
 
     is_admin = bool(principal.is_admin) if principal is not None else False

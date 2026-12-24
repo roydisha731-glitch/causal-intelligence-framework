@@ -418,7 +418,7 @@ export function App({ initialSkipWelcome = false }: AppProps = {}) {
     } catch {
       setHealth(null);
       setApiError(
-        `Backend API at ${cifApi.getBaseUrl()} is unreachable. Start FastAPI with 'uvicorn cif.main:app --reload' in backend/.`
+        'The CIF analytical backend is currently waking up or temporarily unreachable. On cloud demonstration deployments this can take 30–50 seconds after inactivity—please wait a moment and click Retry Connection.'
       );
     } finally {
       setInitialLoading(false);
@@ -598,7 +598,9 @@ export function App({ initialSkipWelcome = false }: AppProps = {}) {
           }
           void loadBackendData();
         }}
-        onOpenSignUp={() => handleNavigate('signup')}
+        onOpenSignUp={
+          auth?.public_registration_enabled === false ? undefined : () => handleNavigate('signup')
+        }
         onOpenForgotPassword={() => handleNavigate('forgot_password')}
       />
 
@@ -608,6 +610,10 @@ export function App({ initialSkipWelcome = false }: AppProps = {}) {
         selectedDomain={selectedDomain}
         health={health}
         auth={auth}
+        apiError={apiError}
+        onRetryConnection={() => {
+          void loadBackendData();
+        }}
         onOpenAuthModal={() => setAuthModalOpen(true)}
         onLogout={() => {
           void cifApi
@@ -961,6 +967,7 @@ export function App({ initialSkipWelcome = false }: AppProps = {}) {
         {/* Unified Registration, Password Recovery & Personal Workspace Pages */}
         {activePage === 'signup' && (
           <SignUpPage
+            registrationEnabled={auth?.public_registration_enabled !== false}
             onRegistered={(nextAuth) => {
               setAuth(nextAuth);
               cifApi.setCsrfToken(nextAuth.csrf_token);

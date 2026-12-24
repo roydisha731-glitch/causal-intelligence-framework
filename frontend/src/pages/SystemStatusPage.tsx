@@ -50,11 +50,21 @@ export function SystemStatusPage({
       </div>
 
       {apiError && (
-        <div className="cif-banner cif-banner-error">
-          <ShieldAlert size={18} style={{ color: 'var(--rose-accent)', flexShrink: 0 }} />
-          <div>
-            <strong>Backend Connectivity Notice:</strong> {apiError}
+        <div className="cif-banner cif-banner-error" style={{ justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
+          <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10 }}>
+            <ShieldAlert size={18} style={{ color: 'var(--rose-accent)', flexShrink: 0 }} />
+            <div>
+              <strong>Backend Connectivity Notice:</strong> {apiError}
+            </div>
           </div>
+          <button
+            type="button"
+            className="cif-btn cif-btn-secondary"
+            onClick={handleRefresh}
+            disabled={refreshing}
+          >
+            <RefreshCw size={14} /> {refreshing ? 'Retrying...' : 'Retry Connection'}
+          </button>
         </div>
       )}
 

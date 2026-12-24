@@ -4,12 +4,14 @@ import { CIFApiError, cifApi, formatApiError } from '../services/api';
 import type { AuthMeResponse } from '../types/cif';
 
 interface SignUpPageProps {
+  registrationEnabled?: boolean;
   onRegistered: (auth: AuthMeResponse) => void;
   onNavigateSignIn: () => void;
   onNavigateForgotPassword?: () => void;
 }
 
 export function SignUpPage({
+  registrationEnabled = true,
   onRegistered,
   onNavigateSignIn,
   onNavigateForgotPassword,
@@ -62,6 +64,32 @@ export function SignUpPage({
       setSubmitting(false);
     }
   };
+
+  if (!registrationEnabled) {
+    return (
+      <section className="cif-page cif-auth-page" aria-labelledby="cif-signup-disabled-heading">
+        <div className="cif-auth-card">
+          <div className="cif-auth-card-head">
+            <span className="cif-eyebrow">Causal Observatory · Public Demonstration Mode</span>
+            <h2 id="cif-signup-disabled-heading">
+              <ShieldCheck size={20} aria-hidden="true" /> Public Registration Currently Disabled
+            </h2>
+            <p className="cif-muted">
+              New account creation is disabled on this public demonstration deployment to protect
+              user privacy and avoid storing personal workspaces on ephemeral infrastructure. You
+              can continue exploring the read-only Public Showcase or sign in with an authorized
+              account.
+            </p>
+          </div>
+          <div className="cif-auth-actions" style={{ marginTop: 12 }}>
+            <button type="button" className="cif-btn-primary" onClick={onNavigateSignIn}>
+              Sign In With Authorized Account
+            </button>
+          </div>
+        </div>
+      </section>
+    );
+  }
 
   return (
     <section className="cif-page cif-auth-page" aria-labelledby="cif-signup-heading">

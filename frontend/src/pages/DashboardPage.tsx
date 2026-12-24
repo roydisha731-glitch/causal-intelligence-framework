@@ -345,14 +345,25 @@ export function DashboardPage({
             <div className="cif-hero-actions">
               {auth?.auth_mode === 'rbac' && auth.role === 'public_viewer' ? (
                 <>
-                  <button
-                    type="button"
-                    className="cif-btn-blush"
-                    onClick={() => onNavigate('signup')}
-                  >
-                    <UserPlus size={14} aria-hidden="true" />
-                    <span>Create Free Workspace</span>
-                  </button>
+                  {auth.public_registration_enabled !== false ? (
+                    <button
+                      type="button"
+                      className="cif-btn-blush"
+                      onClick={() => onNavigate('signup')}
+                    >
+                      <UserPlus size={14} aria-hidden="true" />
+                      <span>Create Free Workspace</span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      className="cif-btn-blush"
+                      onClick={handleScrollToWorkspaces}
+                    >
+                      <ArrowRight size={14} aria-hidden="true" />
+                      <span>Explore Workspaces</span>
+                    </button>
+                  )}
                   {onOpenAuthModal && (
                     <button
                       type="button"

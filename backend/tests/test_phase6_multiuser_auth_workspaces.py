@@ -1099,3 +1099,76 @@ def test_m1_atomic_single_use_password_reset_token_and_concurrent_race(tmp_path:
 
     assert statuses.count(200) == 1, f"Expected exactly 1 successful redemption, got {statuses}"
     assert statuses.count(400) == n_threads - 1
+
+
+def test_public_registration_disabled_enforces_403_preserves_rbac_and_login(tmp_path: Path) -> None:
+    """Render demo safeguard: CIF_PUBLIC_REGISTRATION_ENABLED=false blocks registration while preserving RBAC & login."""
+    app = create_app(
+        settings=CIFSettings(
+            environment="production",
+            auth_mode="rbac",
+            public_registration_enabled=False,
+            data_root=str(tmp_path / "render_demo"),
+            cors_origins=["https://cif-demo.onrender.com"],
+            pii_encryption_key="unit-test-pii-key-0123456789abcdef",
+            otp_pepper="unit-test-otp-pepper-0123456789abcdef",
+        )
+    )
+    app.state.security.bootstrap_admin(
+        username="demo_admin",
+        password="AdminStrongPassword!2026",
+        email="demo_admin@cif.example.org",
+    )
+
+    anon = TestClient(app)
+
+    # 1. /api/v1/auth/me exposes public_registration_enabled=False
+    me = anon.get("/api/v1/auth/me")
+    assert me.status_code == 200
+    assert me.json()["role"] == "public_viewer"
+    assert me.json()["public_registration_enabled"] is False
+
+    # 2. /health/ready reports healthy readiness with registration_ready=False
+    ready = anon.get("/health/ready")
+    assert ready.status_code == 200
+    assert ready.json()["status"] == "ready"
+    assert ready.json()["multiuser_readiness"]["registration_ready"] is False
+
+    # 3. POST /api/v1/auth/register is strictly blocked with HTTP 403 REGISTRATION_DISABLED
+    users_before = len(app.state.security.store.list_users())
+    reg = anon.post(
+        "/api/v1/auth/register",
+        json={
+            "full_name": "Blocked Public User",
+            "email": "blocked@university.edu",
+            "date_of_birth": "1993-06-15",
+            "password": "BlockedDemoPassword2026!",
+            "confirm_password": "BlockedDemoPassword2026!",
+        },
+    )
+    assert reg.status_code == 403
+    assert reg.json()["detail"]["error_code"] == "REGISTRATION_DISABLED"
+    assert len(app.state.security.store.list_users()) == users_before
+
+    # 4. Admin and Reviewer/mutation endpoints remain strictly protected from anonymous callers
+    assert anon.get("/api/v1/admin/users").status_code == 401
+    assert anon.get("/api/v1/admin/visibility").status_code == 401
+    assert anon.post("/api/v1/causal-discovery/run", json={}).status_code == 401
+    assert anon.post("/api/v1/datasets/upload").status_code == 401
+
+    # 5. Existing Admin account can still sign in over HTTPS and view audit log of denied registration
+    admin_c = TestClient(app, base_url="https://testserver")
+    login = admin_c.post(
+        "/api/v1/auth/login",
+        json={"email": "demo_admin@cif.example.org", "password": "AdminStrongPassword!2026"},
+    )
+    assert login.status_code == 200
+    assert login.json()["role"] == "admin"
+    assert login.json()["public_registration_enabled"] is False
+    logs = admin_c.get("/api/v1/admin/audit-logs").json()
+    assert any(
+        ev["action"] == "auth.register"
+        and ev["outcome"] == "denied"
+        and ev["details"].get("reason") == "public_registration_disabled"
+        for ev in logs
+    )
