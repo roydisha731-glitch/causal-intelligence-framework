@@ -81,8 +81,9 @@ ROUTE_POLICIES: dict[tuple[str, str], RoutePolicy] = {
     ("GET", "/api/v1/admin/audit-logs"): ADMIN_READ,
     ("DELETE", "/api/v1/admin/reviewer-sandboxes/{user_id}"): ADMIN_WRITE,
     # ------------------------------------------------------------------
-    # System & Health (6)
+    # System & Health (7)
     # ------------------------------------------------------------------
+    ("GET", "/"): PUBLIC_STATIC,
     ("GET", "/health"): PUBLIC_STATIC,
     ("GET", "/health/live"): PUBLIC_STATIC,
     ("GET", "/health/ready"): PUBLIC_STATIC,

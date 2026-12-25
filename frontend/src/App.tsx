@@ -2,7 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { AuthModal } from './components/AuthModal';
 import { CapabilityWorkspaceShell } from './components/CapabilityWorkspaceShell';
 import { PersistentCifLogo } from './components/CifAnimatedLogo';
-import { Layout } from './components/Layout';
+import { Layout, type ApiErrorKind } from './components/Layout';
 import { detectReducedMotion, WelcomeSplash } from './components/WelcomeSplash';
 import { DashboardPage, type NavPageId } from './pages/DashboardPage';
 
@@ -75,7 +75,7 @@ const SignUpPage = lazy(() =>
 const SystemStatusPage = lazy(() =>
   import('./pages/SystemStatusPage').then((m) => ({ default: m.SystemStatusPage }))
 );
-import { cifApi } from './services/api';
+import { CIFApiError, cifApi } from './services/api';
 import type {
   AbstentionSummary,
   AlgorithmDescriptor,
@@ -186,6 +186,48 @@ export function shouldShowWelcomeInitially(): boolean {
   }
 }
 
+const COLD_START_WAKEUP_MESSAGE =
+  'The CIF analytical backend is currently waking up or temporarily unreachable. On cloud demonstration deployments this can take 30–50 seconds after inactivity—please wait a moment and click Retry Connection.';
+
+function classifyBackendError(
+  err: unknown,
+  healthOnline: boolean
+): { kind: ApiErrorKind; message: string } {
+  if (err instanceof CIFApiError) {
+    if (err.status === 404) {
+      return {
+        kind: 'routing',
+        message:
+          'The CIF API endpoint returned HTTP 404 (Not Found). This usually indicates an API routing or reverse-proxy misconfiguration rather than a sleeping backend.',
+      };
+    }
+    if (err.status === 401 || err.status === 403) {
+      return {
+        kind: 'access_policy',
+        message: healthOnline
+          ? 'The CIF backend is online, but public read-only catalog access is currently restricted by server authentication policy. Sign in with an authorized account to continue.'
+          : `The CIF backend restricted access under server authentication policy (HTTP ${err.status}). Sign in with an authorized account to continue.`,
+      };
+    }
+    if (err.status === 0 || err.status === 502 || err.status === 503 || err.status === 504) {
+      return {
+        kind: 'offline',
+        message: COLD_START_WAKEUP_MESSAGE,
+      };
+    }
+    if (err.status >= 500) {
+      return {
+        kind: 'server_error',
+        message: `The CIF backend returned a service error (HTTP ${err.status}). Please wait a moment and click Retry Connection.`,
+      };
+    }
+  }
+  return {
+    kind: 'offline',
+    message: COLD_START_WAKEUP_MESSAGE,
+  };
+}
+
 export interface AppProps {
   initialSkipWelcome?: boolean;
 }
@@ -258,6 +300,7 @@ export function App({ initialSkipWelcome = false }: AppProps = {}) {
   const [monitoringEvents, setMonitoringEvents] = useState<MonitoringRunResultRecord[]>([]);
 
   const [apiError, setApiError] = useState<string | null>(null);
+  const [apiErrorKind, setApiErrorKind] = useState<ApiErrorKind | null>(null);
 
   useEffect(() => {
     if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
@@ -354,29 +397,47 @@ export function App({ initialSkipWelcome = false }: AppProps = {}) {
       }
       const isPublicRbac = authRes?.auth_mode === 'rbac' && authRes.role === 'public_viewer';
 
+      const healthRes = await cifApi.getHealth();
+      setHealth(healthRes);
+
+      let catalogErr: unknown = null;
+      const captureCatalogError = <T,>(fallback: T) => (err: unknown): T => {
+        if (err instanceof CIFApiError && (err.status === 401 || err.status === 403 || err.status === 404 || (err.status >= 500 && err.status !== 502 && err.status !== 503 && err.status !== 504))) {
+          if (catalogErr === null) {
+            catalogErr = err;
+          }
+          return fallback;
+        }
+        throw err;
+      };
+
       const [
-        healthRes,
         stagesRes,
         modulesRes,
         domainsRes,
         datasetsRes,
         experimentsRes,
       ] = await Promise.all([
-        cifApi.getHealth(),
-        cifApi.getPipelineStages(),
-        cifApi.getBackendModules(),
-        cifApi.getDomains(),
-        cifApi.getDatasets(),
-        cifApi.getExperiments(),
+        cifApi.getPipelineStages().catch(captureCatalogError<PipelineStageDescriptor[]>([])),
+        cifApi.getBackendModules().catch(captureCatalogError<BackendModuleDescriptor[]>([])),
+        cifApi.getDomains().catch(captureCatalogError<DomainAdapterSummary[]>([])),
+        cifApi.getDatasets().catch(captureCatalogError<DatasetMetadata[]>([])),
+        cifApi.getExperiments().catch(captureCatalogError<ExperimentRecord[]>([])),
       ]);
 
-      setHealth(healthRes);
       setStages(stagesRes);
       setModules(modulesRes);
       setDomains(domainsRes);
       setDatasets(datasetsRes);
       setExperiments(experimentsRes);
-      setApiError(null);
+      if (catalogErr !== null) {
+        const classified = classifyBackendError(catalogErr, true);
+        setApiError(classified.message);
+        setApiErrorKind(classified.kind);
+      } else {
+        setApiError(null);
+        setApiErrorKind(null);
+      }
 
       const [
         algosRes,
@@ -462,11 +523,11 @@ export function App({ initialSkipWelcome = false }: AppProps = {}) {
       setFeedbackList(fbRes);
       setMonitoringAlerts(alertsRes);
       setMonitoringEvents(eventsRes);
-    } catch {
+    } catch (err) {
       setHealth(null);
-      setApiError(
-        'The CIF analytical backend is currently waking up or temporarily unreachable. On cloud demonstration deployments this can take 30–50 seconds after inactivity—please wait a moment and click Retry Connection.'
-      );
+      const classified = classifyBackendError(err, false);
+      setApiError(classified.message);
+      setApiErrorKind(classified.kind);
     } finally {
       setInitialLoading(false);
     }
@@ -658,6 +719,7 @@ export function App({ initialSkipWelcome = false }: AppProps = {}) {
         health={health}
         auth={auth}
         apiError={apiError}
+        apiErrorKind={apiErrorKind}
         onRetryConnection={() => {
           void loadBackendData();
         }}

@@ -30,6 +30,8 @@ import { StatusBadge } from './StatusBadge';
 import type { NavPageId } from '../pages/DashboardPage';
 import type { AuthMeResponse, DomainType, HealthResponse } from '../types/cif';
 
+export type ApiErrorKind = 'offline' | 'access_policy' | 'routing' | 'server_error';
+
 interface LayoutProps {
   activePage: NavPageId;
   onNavigate: (page: NavPageId, subTab?: string) => void;
@@ -37,6 +39,7 @@ interface LayoutProps {
   health: HealthResponse | null;
   auth?: AuthMeResponse | null;
   apiError?: string | null;
+  apiErrorKind?: ApiErrorKind | null;
   onRetryConnection?: () => void;
   onOpenAuthModal?: () => void;
   onLogout?: () => void;
@@ -118,6 +121,7 @@ export function Layout({
   health,
   auth,
   apiError,
+  apiErrorKind,
   onRetryConnection,
   onOpenAuthModal,
   onLogout,
@@ -410,7 +414,14 @@ export function Layout({
         {apiError && (
           <div className="cif-role-banner cif-role-banner-public" role="alert">
             <span>
-              <strong>Backend Wake-Up Notice:</strong> {apiError}
+              <strong>
+                {apiErrorKind === 'access_policy'
+                  ? 'Access Notice:'
+                  : apiErrorKind === 'routing' || apiErrorKind === 'server_error' || health
+                    ? 'Service Notice:'
+                    : 'Backend Wake-Up Notice:'}
+              </strong>{' '}
+              {apiError}
             </span>
             {onRetryConnection && (
               <button

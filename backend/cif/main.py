@@ -26,7 +26,7 @@ from cif.security import SecurityService, WorkspaceRegistryPool, resolve_route_p
 from cif.security.guards import sanitize_artifact_paths
 
 _PUBLIC_HEALTH_PATHS = frozenset(
-    {"/health", "/health/live", "/health/ready", "/api/v1/health", "/api/v1/health/live", "/api/v1/health/ready"}
+    {"/", "/health", "/health/live", "/health/ready", "/api/v1/health", "/api/v1/health/live", "/api/v1/health/ready"}
 )
 _AUTH_EXEMPT_PATHS = frozenset(
     {
@@ -147,26 +147,13 @@ def create_app(
         "/api/v1/auth/reset-password": (15, 900.0, "RESET_PASSWORD_RATE_LIMIT_EXCEEDED"),
     }
 
-    app.add_middleware(
-        CORSMiddleware,
-        allow_origins=resolved_settings.cors_origins,
-        allow_credentials=True,
-        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-        allow_headers=[
-            "Authorization",
-            "Content-Type",
-            "X-Request-ID",
-            "X-CIF-API-Key",
-            "X-CIF-CSRF-Token",
-        ],
-    )
-
     @app.middleware("http")
     async def security_and_logging_middleware(request: Request, call_next: Any) -> Any:
         request_id = request.headers.get("X-Request-ID") or uuid.uuid4().hex
         request.state.request_id = request_id
         start = time.perf_counter()
         path = request.url.path
+        normalized_path = path.rstrip("/") or "/"
         client_ip = security.resolve_client_ip(request)
 
         # Resolve caller principal (session cookie -> Admin API token -> dev_open -> public_viewer)
@@ -201,11 +188,11 @@ def create_app(
                 _apply_security_headers(resp, request_id, resolved_settings, no_store=True)
                 return resp
 
-        # 2. Optional general per-IP rate limiting (health probes exempt)
+        # 2. Optional general per-IP rate limiting (health probes exempt, including trailing slash)
         if (
             resolved_settings.rate_limit_per_minute > 0
             and request.method != "OPTIONS"
-            and path not in _PUBLIC_HEALTH_PATHS
+            and normalized_path not in _PUBLIC_HEALTH_PATHS
         ):
             now = time.monotonic()
             with rate_lock:
@@ -235,8 +222,8 @@ def create_app(
         if (
             resolved_settings.auth_enabled
             and request.method != "OPTIONS"
-            and path not in _PUBLIC_HEALTH_PATHS
-            and path not in _AUTH_EXEMPT_PATHS
+            and normalized_path not in _PUBLIC_HEALTH_PATHS
+            and normalized_path not in _AUTH_EXEMPT_PATHS
             and not principal.authenticated
         ):
             body = ErrorResponse(
@@ -399,6 +386,22 @@ def create_app(
         )
         return response
 
+    # Register CORSMiddleware AFTER security_and_logging_middleware so it wraps outermost and attaches
+    # Access-Control-Allow-Origin headers consistently to 200 responses AND 401/403/429 error responses.
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=resolved_settings.cors_origins,
+        allow_credentials=True,
+        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+        allow_headers=[
+            "Authorization",
+            "Content-Type",
+            "X-Request-ID",
+            "X-CIF-API-Key",
+            "X-CIF-CSRF-Token",
+        ],
+    )
+
     @app.exception_handler(CIFError)
     async def cif_error_handler(request: Request, exc: CIFError) -> JSONResponse:
         request_id = getattr(request.state, "request_id", None)
@@ -446,6 +449,26 @@ def create_app(
     app.include_router(api_v1_router)
 
     @app.get(
+        "/",
+        tags=["System & Health"],
+        summary="Minimal non-sensitive public API service descriptor",
+    )
+    def root_index() -> dict[str, str]:
+        return {
+            "service": resolved_settings.service_name,
+            "status": "ok",
+            "health": "/health/live",
+        }
+
+    @app.head("/", include_in_schema=False)
+    def root_index_head() -> dict[str, str]:
+        return {
+            "service": resolved_settings.service_name,
+            "status": "ok",
+            "health": "/health/live",
+        }
+
+    @app.get(
         "/health",
         response_model=HealthResponse,
         tags=["System & Health"],
@@ -470,8 +493,22 @@ def create_app(
     def root_live() -> dict[str, str]:
         return {"status": "alive"}
 
+    @app.head("/health/live", include_in_schema=False)
+    def root_live_head() -> dict[str, str]:
+        return {"status": "alive"}
+
     @app.get("/health/ready", tags=["System & Health"], summary="Root readiness probe alias")
     def root_ready(request: Request) -> dict[str, Any]:
+        from cif.api.v1.health import build_readiness_response
+
+        return build_readiness_response(
+            settings=resolved_settings,
+            registry=resolved_registry,
+            principal=getattr(request.state, "principal", None),
+        )
+
+    @app.head("/health/ready", include_in_schema=False)
+    def root_ready_head(request: Request) -> dict[str, Any]:
         from cif.api.v1.health import build_readiness_response
 
         return build_readiness_response(

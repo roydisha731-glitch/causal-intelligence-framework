@@ -44,6 +44,11 @@ def liveness_probe() -> dict[str, str]:
     return {"status": "alive"}
 
 
+@router.head("/health/live", include_in_schema=False)
+def liveness_probe_head() -> dict[str, str]:
+    return {"status": "alive"}
+
+
 def build_readiness_response(
     *,
     settings: CIFSettings,
@@ -72,17 +77,22 @@ def build_readiness_response(
         except Exception:
             unwritable.append(name)
 
+    is_prod = settings.environment.strip().lower() == "production"
+    is_admin = bool(principal.is_admin) if principal is not None else False
+    expose_internal_diagnostics = (not is_prod) or (settings.resolved_auth_mode != "rbac") or is_admin
+
     if unwritable:
+        err_detail: dict[str, Any] = {
+            "error_code": "STORAGE_NOT_READY",
+            "message": "Persistent CIF storage is temporarily unavailable.",
+        }
+        if expose_internal_diagnostics:
+            err_detail["details"] = {"unwritable_directories": unwritable}
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail={
-                "error_code": "STORAGE_NOT_READY",
-                "message": "One or more persistent CIF storage directories are not writable.",
-                "details": {"unwritable_directories": unwritable},
-            },
+            detail=err_detail,
         )
 
-    is_prod = settings.environment.strip().lower() == "production"
     email_provider = create_email_provider(settings)
     email_ready = bool(getattr(email_provider, "is_configured", email_provider.provider_name != "unconfigured"))
     pii_key_ready = bool(settings.pii_encryption_key) or not is_prod
@@ -90,9 +100,6 @@ def build_readiness_response(
     # Registration requires public registration enabled and PII encryption key; email is required only for recovery links.
     registration_ready = bool(settings.public_registration_enabled) and pii_key_ready
     password_recovery_email_ready = email_ready and otp_pepper_ready
-
-    is_admin = bool(principal.is_admin) if principal is not None else False
-    expose_internal_diagnostics = (not is_prod) or (settings.resolved_auth_mode != "rbac") or is_admin
 
     multiuser_readiness: dict[str, Any] = {
         "registration_ready": registration_ready,
@@ -112,12 +119,13 @@ def build_readiness_response(
 
     payload: dict[str, Any] = {
         "status": "ready",
-        "environment": settings.environment,
-        "auth_enabled": settings.auth_enabled,
-        "auth_mode": settings.resolved_auth_mode,
         "pipeline_stages_registered": len(registry.stages),
         "multiuser_readiness": multiuser_readiness,
     }
+    if expose_internal_diagnostics:
+        payload["environment"] = settings.environment
+        payload["auth_enabled"] = settings.auth_enabled
+        payload["auth_mode"] = settings.resolved_auth_mode
     if settings.resolved_auth_mode != "rbac" or is_admin:
         payload["datasets_hydrated"] = len(registry.datasets)
     return payload
@@ -125,6 +133,15 @@ def build_readiness_response(
 
 @router.get("/health/ready", summary="Container readiness probe verifying storage accessibility")
 def readiness_probe(
+    settings: CIFSettings = Depends(get_app_settings),
+    registry: CIFRegistry = Depends(get_registry),
+    principal: Principal = Depends(get_current_principal),
+) -> dict[str, Any]:
+    return build_readiness_response(settings=settings, registry=registry, principal=principal)
+
+
+@router.head("/health/ready", include_in_schema=False)
+def readiness_probe_head(
     settings: CIFSettings = Depends(get_app_settings),
     registry: CIFRegistry = Depends(get_registry),
     principal: Principal = Depends(get_current_principal),

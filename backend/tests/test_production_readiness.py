@@ -63,18 +63,27 @@ def test_production_mode_disables_docs_and_emits_security_headers(tmp_path: Path
         assert "Strict-Transport-Security" in resp.headers
 
         # Readiness verifies storage directories under CIF_DATA_ROOT are writable
+        # while withholding internal configuration details from unauthenticated production callers
         ready = client.get("/health/ready")
         assert ready.status_code == 200
         ready_body = ready.json()
         assert ready_body["status"] == "ready"
-        assert ready_body["environment"] == "production"
-        assert ready_body["auth_enabled"] is False
         assert ready_body["pipeline_stages_registered"] == 6
+        assert "environment" not in ready_body
+        assert "auth_enabled" not in ready_body
+        assert "auth_mode" not in ready_body
+        assert "datasets_hydrated" not in ready_body
         assert (tmp_path / "prod_data" / "data" / "raw").exists()
 
-        # v1 alias probes also succeed
+        # v1 alias probes, trailing-slash variants, and HEAD probes also succeed publicly
+        assert client.get("/health/live/").status_code == 200
+        assert client.head("/health/live").status_code == 200
+        assert client.get("/health/ready/").status_code == 200
+        assert client.head("/health/ready").status_code == 200
         assert client.get("/api/v1/health/live").status_code == 200
+        assert client.head("/api/v1/health/live").status_code == 200
         assert client.get("/api/v1/health/ready").status_code == 200
+        assert client.head("/api/v1/health/ready").status_code == 200
 
 
 def test_optional_api_auth_protects_api_routes_and_exempts_health(tmp_path: Path) -> None:
@@ -87,16 +96,44 @@ def test_optional_api_auth_protects_api_routes_and_exempts_health(tmp_path: Path
     )
     app = create_app(settings=settings)
     with TestClient(app) as client:
-        # Health endpoints remain accessible for container orchestrators
+        # Health endpoints remain accessible for container orchestrators (including trailing slash & HEAD)
         assert client.get("/health").status_code == 200
-        assert client.get("/health/live").status_code == 200
-        assert client.get("/health/ready").status_code == 200
-        assert client.get("/api/v1/health/ready").status_code == 200
+        live = client.get("/health/live")
+        assert live.status_code == 200
+        assert live.json() == {"status": "alive"}
+        assert client.get("/health/live/").status_code == 200
+        assert client.get("/health/live/").json() == {"status": "alive"}
+        assert client.head("/health/live").status_code == 200
+        assert client.get("/api/v1/health/live").status_code == 200
+        assert client.get("/api/v1/health/live/").status_code == 200
+        assert client.head("/api/v1/health/live").status_code == 200
 
-        # Unauthenticated API call is rejected with 401
+        ready = client.get("/health/ready")
+        assert ready.status_code == 200
+        ready_json = ready.json()
+        assert ready_json["status"] == "ready"
+        assert "environment" not in ready_json
+        assert "auth_enabled" not in ready_json
+        assert "auth_mode" not in ready_json
+        assert client.get("/health/ready/").status_code == 200
+        assert client.head("/health/ready").status_code == 200
+        assert client.get("/api/v1/health/ready").status_code == 200
+        assert client.get("/api/v1/health/ready/").status_code == 200
+
+        # Admin token sees full internal diagnostics on /health/ready
+        admin_ready = client.get("/health/ready", headers={"Authorization": f"Bearer {test_token}"})
+        assert admin_ready.status_code == 200
+        assert admin_ready.json()["environment"] == "production"
+        assert admin_ready.json()["auth_enabled"] is True
+        assert admin_ready.json()["auth_mode"] == "rbac"
+
+        # Unauthenticated protected API calls remain strictly rejected with 401
         unauth = client.get("/api/v1/datasets")
         assert unauth.status_code == 401
         assert unauth.json()["error_code"] == "UNAUTHORIZED"
+        assert client.get("/api/v1/admin/users").status_code == 401
+        assert client.get("/api/v1/workspace/summary").status_code == 401
+        assert client.post("/api/v1/causal-discovery/run", json={}).status_code == 401
 
         # Wrong token is rejected with 401
         wrong = client.get(
@@ -192,3 +229,171 @@ def test_backend_dockerfile_respects_dynamic_port() -> None:
     text = dockerfile.read_text(encoding="utf-8")
     assert "${PORT:-8000}" in text
     assert '"--port", "8000"' not in text
+
+
+def test_production_rbac_public_observatory_integration_cors_and_protected_boundaries(tmp_path: Path) -> None:
+    """Verify Render production mode (auth_mode=rbac, auth_enabled=false, public_registration_enabled=false):
+
+    1. Public Observatory endpoints & root descriptor return HTTP 200 without authentication.
+    2. Private datasets remain strictly hidden from public callers (only published_public visible).
+    3. All Admin, Reviewer, workspace, upload, and scientific compute endpoints return 401/403.
+    4. CORSMiddleware attaches Access-Control-Allow-Origin to BOTH 200 and 401/403 responses
+       for configured origins, and omits it for untrusted origins.
+    """
+    from cif.security.models import Visibility
+
+    frontend_origin = "https://cif-observatory.onrender.com"
+    admin_token = "unit-test-admin-api-token-for-cors-check"
+    settings = CIFSettings(
+        environment="production",
+        auth_mode="rbac",
+        auth_enabled=False,
+        public_registration_enabled=False,
+        data_root=tmp_path / "render_prod",
+        cors_origins=[frontend_origin],
+        frontend_base_url=frontend_origin,
+        api_access_token=admin_token,
+    )
+    app = create_app(settings=settings)
+
+    with TestClient(app) as client:
+        # Seed 1 private Admin dataset and 1 explicitly published_public dataset via Admin token
+        admin_hdrs = {"Authorization": f"Bearer {admin_token}"}
+        csv_body = b"age,treatment,outcome\n40,1,80\n55,0,65\n48,1,78\n62,0,60\n"
+        priv_up = client.post(
+            "/api/v1/datasets/upload",
+            files={"file": ("private_study.csv", csv_body, "text/csv")},
+            data={"domain_type": "healthcare", "dataset_name": "Private Study"},
+            headers=admin_hdrs,
+        )
+        assert priv_up.status_code == 201
+        priv_id = priv_up.json()["dataset_id"]
+
+        pub_up = client.post(
+            "/api/v1/datasets/upload",
+            files={"file": ("public_sample.csv", csv_body, "text/csv")},
+            data={"domain_type": "healthcare", "dataset_name": "Published Sample"},
+            headers=admin_hdrs,
+        )
+        assert pub_up.status_code == 201
+        pub_id = pub_up.json()["dataset_id"]
+        vis_resp = client.put(
+            f"/api/v1/admin/visibility/dataset/{pub_id}",
+            json={"visibility": Visibility.PUBLISHED_PUBLIC.value, "allow_raw_preview": False},
+            headers=admin_hdrs,
+        )
+        assert vis_resp.status_code == 200
+
+        # 1. Public Observatory landing & catalog endpoints succeed without authentication + CORS header
+        origin_hdr = {"Origin": frontend_origin}
+        root_resp = client.get("/", headers=origin_hdr)
+        assert root_resp.status_code == 200
+        assert root_resp.json() == {
+            "service": settings.service_name,
+            "status": "ok",
+            "health": "/health/live",
+        }
+        assert root_resp.headers.get("access-control-allow-origin") == frontend_origin
+        assert client.head("/").status_code == 200
+
+        public_paths = [
+            "/health",
+            "/health/live",
+            "/health/live/",
+            "/health/ready",
+            "/api/v1/health",
+            "/api/v1/health/live",
+            "/api/v1/health/ready",
+            "/api/v1/auth/me",
+            "/api/v1/public/showcase",
+            "/api/v1/pipeline/stages",
+            "/api/v1/pipeline/modules",
+            "/api/v1/domains",
+            "/api/v1/datasets",
+            "/api/v1/experiments",
+            "/api/v1/predictive/algorithms",
+            "/api/v1/causal-discovery/algorithms",
+            "/api/v1/causal-identification/methods",
+            "/api/v1/causal-estimation/estimators",
+            "/api/v1/counterfactual/methods",
+            "/api/v1/explainability/methods",
+            "/api/v1/reliability/methods",
+            "/api/v1/evidence/methods",
+            "/api/v1/decisions/methods",
+            "/api/v1/abstention/gates",
+        ]
+        for path in public_paths:
+            resp = client.get(path, headers=origin_hdr)
+            assert resp.status_code == 200, f"Expected 200 on public {path}, got {resp.status_code}: {resp.text}"
+            assert resp.headers.get("access-control-allow-origin") == frontend_origin
+
+        # 2. Private dataset isolation & path redaction verified on public list/detail/showcase
+        ds_list = client.get("/api/v1/datasets", headers=origin_hdr).json()
+        assert [d["dataset_id"] for d in ds_list] == [pub_id]
+        assert ds_list[0]["source_uri"] == f"cif://datasets/{pub_id}"
+        assert client.get(f"/api/v1/datasets/{priv_id}", headers=origin_hdr).status_code == 404
+        showcase = client.get("/api/v1/public/showcase", headers=origin_hdr).json()
+        assert [d["dataset_id"] for d in showcase["published_datasets"]] == [pub_id]
+
+        # 3. Protected endpoints remain strictly blocked (401/403) AND still carry CORS headers for allowed origin
+        protected_checks = [
+            ("GET", "/api/v1/admin/users", None, 401),
+            ("GET", "/api/v1/admin/visibility", None, 401),
+            ("GET", "/api/v1/admin/audit-logs", None, 401),
+            ("GET", "/api/v1/workspace/summary", None, 401),
+            ("GET", "/api/v1/auth/sessions", None, 401),
+            ("GET", "/api/v1/monitoring/alerts", None, 401),
+            ("GET", "/api/v1/monitoring/events", None, 401),
+            ("GET", "/api/v1/monitoring/feedback", None, 401),
+            ("POST", "/api/v1/datasets/upload", None, 401),
+            ("POST", "/api/v1/predictive/train", {}, 401),
+            ("POST", "/api/v1/causal-discovery/run", {}, 401),
+            ("POST", "/api/v1/causal-identification/run", {}, 401),
+            ("POST", "/api/v1/causal-estimation/run", {}, 401),
+            ("POST", "/api/v1/counterfactual/scm/fit", {}, 401),
+            ("POST", "/api/v1/decisions/evaluate", {}, 401),
+            ("POST", "/api/v1/monitoring/feedback", {}, 401),
+            (
+                "POST",
+                "/api/v1/auth/register",
+                {
+                    "full_name": "Blocked User",
+                    "email": "blocked@example.org",
+                    "date_of_birth": "1992-01-01",
+                    "password": "BlockedUserPass2026!",
+                    "confirm_password": "BlockedUserPass2026!",
+                },
+                403,
+            ),
+        ]
+        for method, path, payload, expected_status in protected_checks:
+            if method == "GET":
+                resp = client.get(path, headers=origin_hdr)
+            else:
+                resp = client.post(path, json=payload, headers=origin_hdr)
+            assert resp.status_code == expected_status, (
+                f"Expected {expected_status} on protected {method} {path}, got {resp.status_code}"
+            )
+            assert resp.headers.get("access-control-allow-origin") == frontend_origin
+            assert resp.headers.get("access-control-allow-credentials") == "true"
+
+        # 4. Untrusted origins do NOT receive Access-Control-Allow-Origin
+        evil = client.get("/api/v1/admin/users", headers={"Origin": "https://evil.example"})
+        assert evil.status_code == 401
+        assert evil.headers.get("access-control-allow-origin") is None
+
+    # 5. Also verify CIF_AUTH_ENABLED=true still returns CORS headers on 401 and keeps / & /health/* public
+    strict_settings = CIFSettings(
+        environment="production",
+        auth_mode="rbac",
+        auth_enabled=True,
+        data_root=tmp_path / "render_strict",
+        cors_origins=[frontend_origin],
+        api_access_token=admin_token,
+    )
+    with TestClient(create_app(settings=strict_settings)) as strict_client:
+        assert strict_client.get("/", headers={"Origin": frontend_origin}).status_code == 200
+        assert strict_client.get("/health/live/", headers={"Origin": frontend_origin}).status_code == 200
+        blocked_ds = strict_client.get("/api/v1/datasets", headers={"Origin": frontend_origin})
+        assert blocked_ds.status_code == 401
+        assert blocked_ds.headers.get("access-control-allow-origin") == frontend_origin

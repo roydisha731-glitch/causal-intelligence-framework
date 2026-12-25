@@ -479,4 +479,141 @@ describe('CIF Unified Platform App', () => {
       heroSvg
     );
   });
+
+  it('keeps Backend Online accurate and shows a non-sensitive auth-policy notice if /health succeeds but catalog endpoints return 401', async () => {
+    const jsonResponse = (body: unknown, status = 200) =>
+      new Response(JSON.stringify(body), {
+        status,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    const authRestrictedFetch = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith('/api/v1/auth/me')) {
+        return jsonResponse(
+          {
+            authenticated: false,
+            role: 'public_viewer',
+            auth_mode: 'rbac',
+            public_registration_enabled: false,
+            user_id: null,
+            username: null,
+            expires_at: null,
+            csrf_token: null,
+            capabilities: { workspace_scope: 'public' },
+          },
+          200
+        );
+      }
+      if (url.endsWith('/api/v1/health')) {
+        return jsonResponse(
+          {
+            status: 'ok',
+            service: 'Causal Intelligence Framework API',
+            version: '0.1.0-phase1',
+            api_version: 'v1',
+            environment: 'production',
+            phase: '6-Stage Operational Causal Intelligence Platform',
+            timestamp: new Date().toISOString(),
+            pipeline_stages_registered: 6,
+            pipeline_stages_implemented_count: 6,
+            legacy_stages_mapped: 15,
+            backend_modules_registered: 12,
+            domains_registered: ['healthcare'],
+            algorithms_implemented_count: 76,
+            implemented_algorithms_by_stage: {},
+          },
+          200
+        );
+      }
+      return jsonResponse(
+        {
+          error_code: 'UNAUTHORIZED',
+          message: 'Valid authentication credentials are required to access this CIF endpoint.',
+        },
+        401
+      );
+    });
+    vi.stubGlobal('fetch', authRestrictedFetch);
+
+    render(<App initialSkipWelcome />);
+
+    await waitFor(() => {
+      expect(screen.getAllByText('Backend Online').length).toBeGreaterThan(0);
+    });
+    expect(screen.getByText('Access Notice:')).toBeInTheDocument();
+    expect(screen.queryByText('Backend Wake-Up Notice:')).not.toBeInTheDocument();
+    expect(
+      screen.getByText(/public read-only catalog access is currently restricted by server authentication policy/i)
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/CIF_AUTH_ENABLED/i)).not.toBeInTheDocument();
+  });
+
+  it('classifies HTTP 404 as an API routing misconfiguration with Service Notice rather than a cold-start wake-up', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('Not Found', { status: 404, headers: { 'Content-Type': 'text/plain' } }))
+    );
+
+    render(<App initialSkipWelcome />);
+
+    await waitFor(() => {
+      expect(screen.getByText('Service Notice:')).toBeInTheDocument();
+    });
+    expect(screen.getByText(/HTTP 404.*routing or reverse-proxy misconfiguration/i)).toBeInTheDocument();
+    expect(screen.queryByText('Backend Wake-Up Notice:')).not.toBeInTheDocument();
+    expect(screen.getAllByText('Backend Offline').length).toBeGreaterThan(0);
+  });
+
+  it('classifies HTTP 500 as a backend service error with Service Notice rather than a cold-start wake-up', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        async () =>
+          new Response(JSON.stringify({ error_code: 'INTERNAL_ERROR', message: 'Internal failure' }), {
+            status: 500,
+            headers: { 'Content-Type': 'application/json' },
+          })
+      )
+    );
+
+    render(<App initialSkipWelcome />);
+
+    await waitFor(() => {
+      expect(screen.getByText('Service Notice:')).toBeInTheDocument();
+    });
+    expect(screen.getByText(/service error \(HTTP 500\)/i)).toBeInTheDocument();
+    expect(screen.queryByText('Backend Wake-Up Notice:')).not.toBeInTheDocument();
+    expect(screen.getAllByText('Backend Offline').length).toBeGreaterThan(0);
+  });
+
+  it('shows Backend Wake-Up Notice only for genuine unreachable/cold-start states (503 or network error)', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('Service Unavailable', { status: 503, headers: { 'Content-Type': 'text/plain' } }))
+    );
+
+    const first = render(<App initialSkipWelcome />);
+
+    await waitFor(() => {
+      expect(screen.getByText('Backend Wake-Up Notice:')).toBeInTheDocument();
+    });
+    expect(screen.getByText(/currently waking up or temporarily unreachable/i)).toBeInTheDocument();
+    expect(screen.getAllByText('Backend Offline').length).toBeGreaterThan(0);
+    first.unmount();
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        throw new TypeError('Failed to fetch');
+      })
+    );
+
+    render(<App initialSkipWelcome />);
+
+    await waitFor(() => {
+      expect(screen.getByText('Backend Wake-Up Notice:')).toBeInTheDocument();
+    });
+    expect(screen.getByText(/currently waking up or temporarily unreachable/i)).toBeInTheDocument();
+    expect(screen.getAllByText('Backend Offline').length).toBeGreaterThan(0);
+  });
 });
