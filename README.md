@@ -162,7 +162,7 @@ Causal Intelligence Framework/
 
 ---
 
-## Quick Start
+## Quick Start(for localhost user)
 
 ### 1. Backend (Python + FastAPI)
 
