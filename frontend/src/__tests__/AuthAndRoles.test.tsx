@@ -1,6 +1,5 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { AuthModal } from '../components/AuthModal';
 import { Layout } from '../components/Layout';
 import { AccessGovernancePage } from '../pages/AccessGovernancePage';
 import { DashboardPage } from '../pages/DashboardPage';
@@ -8,7 +7,6 @@ import { DatasetsPage } from '../pages/DatasetsPage';
 import { ExperimentsPage } from '../pages/ExperimentsPage';
 import { MonitoringPage } from '../pages/MonitoringPage';
 import { PredictivePage } from '../pages/PredictivePage';
-import { SignUpPage } from '../pages/SignUpPage';
 import { SystemStatusPage } from '../pages/SystemStatusPage';
 import { CIFApiClient } from '../services/api';
 import type { AuthMeResponse, DatasetMetadata, RoleCapabilities } from '../types/cif';
@@ -80,57 +78,6 @@ describe('Unified Authentication, CSRF, Admin Governance & Role-Aware UI', () =>
         }),
       })
     );
-  });
-
-  it('uses one unified Email & Password form in AuthModal with no Reviewer Access Code tab', async () => {
-    const fetchMock = vi.fn(async () =>
-      new Response(
-        JSON.stringify({
-          authenticated: true,
-          role: 'reviewer',
-          auth_mode: 'rbac',
-          user_id: 'rev-01',
-          username: 'reviewer_a@university.edu',
-          email: 'reviewer_a@university.edu',
-          expires_at: '2027-01-01T00:00:00Z',
-          csrf_token: 'csrf-rev-01',
-          capabilities: { ...PUBLIC_CAPABILITIES, can_run_demos: true, is_sandboxed: true },
-        }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } }
-      )
-    );
-    vi.stubGlobal('fetch', fetchMock);
-
-    const onAuthenticated = vi.fn();
-    const onClose = vi.fn();
-    const onOpenSignUp = vi.fn();
-    const onOpenForgotPassword = vi.fn();
-    render(
-      <AuthModal
-        open
-        onClose={onClose}
-        onAuthenticated={onAuthenticated}
-        onOpenSignUp={onOpenSignUp}
-        onOpenForgotPassword={onOpenForgotPassword}
-      />
-    );
-
-    expect(screen.queryByRole('tab', { name: /Reviewer Access Code/i })).not.toBeInTheDocument();
-    expect(screen.getByText(/New to KARANBODH\?/i)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Create Account \/ Sign Up/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Forgot password\?/i })).toBeInTheDocument();
-
-    fireEvent.change(screen.getByLabelText(/Email Address/i), {
-      target: { value: 'reviewer_a@university.edu' },
-    });
-    fireEvent.change(screen.getByLabelText(/Password/i), {
-      target: { value: 'AcademicReviewPass2026!' },
-    });
-    fireEvent.click(screen.getByRole('button', { name: /^Sign In$/i }));
-
-    await waitFor(() => expect(onAuthenticated).toHaveBeenCalledTimes(1));
-    expect(onAuthenticated.mock.calls[0]?.[0]?.role).toBe('reviewer');
-    expect(onClose).toHaveBeenCalledTimes(1);
   });
 
   it('renders Admin AccessGovernancePage, updates visibility, and promotes a registered user to Academic Reviewer', async () => {
@@ -278,7 +225,8 @@ describe('Unified Authentication, CSRF, Admin Governance & Role-Aware UI', () =>
         onDatasetRegistered={vi.fn(async () => {})}
       />
     );
-    expect(screen.getByText(/Dataset Ingestion Requires an Account/i)).toBeInTheDocument();
+    expect(screen.getByText(/Dataset Ingestion Is Restricted/i)).toBeInTheDocument();
+    expect(screen.queryByText(/create a free account/i)).not.toBeInTheDocument();
     unmount();
 
     const p = render(
@@ -322,17 +270,22 @@ describe('Unified Authentication, CSRF, Admin Governance & Role-Aware UI', () =>
     e.unmount();
   });
 
-  it('displays open Sign Up and Sign In CTAs on Layout and DashboardPage while preserving hero CIF logo', () => {
+  it('omits all public Sign In, Sign Up, Create Account, and Password Recovery controls on Layout and DashboardPage while preserving hero CIF logo and scientific navigation', () => {
     const publicAuth: AuthMeResponse = {
       authenticated: false,
       role: 'public_viewer',
       auth_mode: 'rbac',
+      public_registration_enabled: false,
       user_id: null,
       username: null,
       expires_at: null,
       csrf_token: null,
       capabilities: PUBLIC_CAPABILITIES,
     };
+
+    const onRetry = vi.fn();
+    const wakeMsg =
+      'The CIF analytical backend is currently waking up or temporarily unreachable. On cloud demonstration deployments this can take 30–50 seconds after inactivity—please wait a moment and click Retry Connection.';
 
     const layoutRes = render(
       <Layout
@@ -341,20 +294,27 @@ describe('Unified Authentication, CSRF, Admin Governance & Role-Aware UI', () =>
         selectedDomain="healthcare"
         health={null}
         auth={publicAuth}
-        onOpenAuthModal={vi.fn()}
+        apiError={wakeMsg}
+        onRetryConnection={onRetry}
       >
         <div>Public Showcase Body</div>
       </Layout>
     );
-    expect(screen.getAllByRole('button', { name: /Create account/i }).length).toBeGreaterThanOrEqual(2);
-    expect(screen.getAllByRole('button', { name: /Sign In/i }).length).toBeGreaterThanOrEqual(1);
+    expect(screen.queryByRole('button', { name: /Sign In/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Sign Up/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Create Account/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Password Recovery/i })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Account Access/i)).not.toBeInTheDocument();
+    expect(screen.getByText(/Public Showcase Mode \(Read-Only\):/i)).toBeInTheDocument();
+    expect(screen.queryByText(/uvicorn/i)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Retry Connection/i }));
+    expect(onRetry).toHaveBeenCalledTimes(1);
     layoutRes.unmount();
 
     const onNavigate = vi.fn();
     const dashRes = render(
       <DashboardPage
         auth={publicAuth}
-        onOpenAuthModal={vi.fn()}
         health={null}
         domains={[]}
         datasets={[]}
@@ -378,60 +338,69 @@ describe('Unified Authentication, CSRF, Admin Governance & Role-Aware UI', () =>
         onNavigate={onNavigate}
       />
     );
-    expect(screen.getByRole('button', { name: /Create Free Workspace/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Sign In/i })).toBeInTheDocument();
-    expect(screen.getByText(/New to KARANBODH\?/i)).toBeInTheDocument();
-    const createAccountCta = screen.getByRole('button', { name: /Create your account/i });
-    expect(createAccountCta).toBeInTheDocument();
-    fireEvent.click(createAccountCta);
-    expect(onNavigate).toHaveBeenCalledWith('signup');
+    expect(screen.queryByRole('button', { name: /Sign In/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Create Free Workspace/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Create your account/i })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Explore Workspaces/i })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Inspect 6-Stage Map/i }));
+    expect(onNavigate).toHaveBeenCalledWith('pipeline');
     expect(screen.getByTestId('hero-cif-logo')).toBeInTheDocument();
     dashRes.unmount();
+
+    const statusRetry = vi.fn().mockResolvedValue(undefined);
+    const statusRes = render(
+      <SystemStatusPage health={null} modules={[]} apiError={wakeMsg} onRefresh={statusRetry} />
+    );
+    expect(screen.queryByText(/uvicorn/i)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Retry Connection/i }));
+    expect(statusRetry).toHaveBeenCalledTimes(1);
+    statusRes.unmount();
   });
 
-  it('hides Sign Up actions and shows read-only notice when public_registration_enabled is false, plus wake-up retry banner', () => {
-    const demoDisabledAuth: AuthMeResponse = {
+  it('displays Explore Workspaces, Upload Dataset, and Isolated Temporary Workspace controls for anonymous public scientific visitors with zero auth UI', () => {
+    const anonWorkspaceAuth: AuthMeResponse = {
       authenticated: false,
       role: 'public_viewer',
       auth_mode: 'rbac',
       public_registration_enabled: false,
       user_id: null,
       username: null,
-      expires_at: null,
-      csrf_token: null,
-      capabilities: PUBLIC_CAPABILITIES,
+      expires_at: '2026-12-26T20:00:00Z',
+      csrf_token: 'csrf-anon-token',
+      capabilities: {
+        can_upload_datasets: true,
+        can_delete_own_artifacts: true,
+        can_clone_public_samples: true,
+        can_manage_configs: true,
+        can_train_models: true,
+        can_run_demos: true,
+        can_run_full_analyses: true,
+        can_publish_artifacts: false,
+        can_manage_users: false,
+        can_view_audit_logs: false,
+        can_submit_monitoring_feedback: true,
+        can_manage_own_account: false,
+        is_sandboxed: true,
+        has_private_workspace: true,
+        workspace_scope: 'anonymous_ephemeral',
+      },
+      workspace_quota: {
+        storage_used_bytes: 0,
+        storage_quota_bytes: 50 * 1024 * 1024,
+        max_upload_size_bytes: 10 * 1024 * 1024,
+        datasets_count: 0,
+        max_datasets: 5,
+        models_count: 0,
+        max_models: 5,
+        compute_runs_last_hour: 0,
+        compute_hourly_limit: 40,
+      },
     };
 
-    const onRetry = vi.fn();
-    const wakeMsg =
-      'The CIF analytical backend is currently waking up or temporarily unreachable. On cloud demonstration deployments this can take 30–50 seconds after inactivity—please wait a moment and click Retry Connection.';
-
-    const layoutRes = render(
-      <Layout
-        activePage="data_intelligence"
-        onNavigate={vi.fn()}
-        selectedDomain="healthcare"
-        health={null}
-        auth={demoDisabledAuth}
-        apiError={wakeMsg}
-        onRetryConnection={onRetry}
-        onOpenAuthModal={vi.fn()}
-      >
-        <div>Demo Body</div>
-      </Layout>
-    );
-    expect(screen.queryByRole('button', { name: /Create account/i })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Sign Up/i })).not.toBeInTheDocument();
-    expect(screen.getByText(/Public account registration is currently disabled/i)).toBeInTheDocument();
-    expect(screen.queryByText(/uvicorn/i)).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /Retry Connection/i }));
-    expect(onRetry).toHaveBeenCalledTimes(1);
-    layoutRes.unmount();
-
-    const dashRes = render(
+    const onNavigate = vi.fn();
+    const dash = render(
       <DashboardPage
-        auth={demoDisabledAuth}
-        onOpenAuthModal={vi.fn()}
+        auth={anonWorkspaceAuth}
         health={null}
         domains={[]}
         datasets={[]}
@@ -452,39 +421,31 @@ describe('Unified Authentication, CSRF, Admin Governance & Role-Aware UI', () =>
         monitoringAlerts={[]}
         monitoringEvents={[]}
         selectedDomain="healthcare"
-        onNavigate={vi.fn()}
+        onNavigate={onNavigate}
       />
     );
-    expect(screen.queryByRole('button', { name: /Create Free Workspace/i })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Create your account/i })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Explore Workspaces/i })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Upload Dataset/i }));
+    expect(onNavigate).toHaveBeenCalledWith('data_intelligence');
+    expect(screen.queryByRole('button', { name: /Sign In|Sign Up|Create Account/i })).not.toBeInTheDocument();
     expect(screen.getByTestId('hero-cif-logo')).toBeInTheDocument();
-    dashRes.unmount();
+    dash.unmount();
 
-    const modalRes = render(
-      <AuthModal open onClose={vi.fn()} onAuthenticated={vi.fn()} onOpenSignUp={undefined} />
+    const layout = render(
+      <Layout
+        activePage="data_intelligence"
+        onNavigate={onNavigate}
+        selectedDomain="healthcare"
+        health={null}
+        auth={anonWorkspaceAuth}
+      >
+        <div>Scientific Workspace</div>
+      </Layout>
     );
-    expect(screen.queryByRole('button', { name: /Create Account \/ Sign Up/i })).not.toBeInTheDocument();
-    modalRes.unmount();
-
-    const signupRes = render(
-      <SignUpPage
-        registrationEnabled={false}
-        onRegistered={vi.fn()}
-        onNavigateSignIn={vi.fn()}
-      />
-    );
-    expect(screen.getByText(/Public Registration Currently Disabled/i)).toBeInTheDocument();
-    expect(screen.queryByLabelText(/Date of Birth/i)).not.toBeInTheDocument();
-    signupRes.unmount();
-
-    const statusRetry = vi.fn().mockResolvedValue(undefined);
-    const statusRes = render(
-      <SystemStatusPage health={null} modules={[]} apiError={wakeMsg} onRefresh={statusRetry} />
-    );
-    expect(screen.queryByText(/uvicorn/i)).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /Retry Connection/i }));
-    expect(statusRetry).toHaveBeenCalledTimes(1);
-    statusRes.unmount();
+    expect(screen.getByText(/^Temporary Workspace$/i)).toBeInTheDocument();
+    expect(screen.getByText(/Isolated Temporary Workspace:/i)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Sign In|Sign Up|Create Account|Sign Out/i })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Access & Publishing/i)).not.toBeInTheDocument();
+    layout.unmount();
   });
 });

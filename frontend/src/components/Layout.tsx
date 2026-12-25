@@ -15,7 +15,6 @@ import {
   Layers,
   LayoutDashboard,
   Lock,
-  LogIn,
   LogOut,
   Menu,
   Network,
@@ -40,10 +39,7 @@ interface LayoutProps {
   auth?: AuthMeResponse | null;
   apiError?: string | null;
   apiErrorKind?: ApiErrorKind | null;
-  successNotice?: string | null;
-  onDismissSuccessNotice?: () => void;
   onRetryConnection?: () => void;
-  onOpenAuthModal?: () => void;
   onLogout?: () => void;
   onReplayWelcome?: () => void;
   children: ReactNode;
@@ -124,10 +120,7 @@ export function Layout({
   auth,
   apiError,
   apiErrorKind,
-  successNotice,
-  onDismissSuccessNotice,
   onRetryConnection,
-  onOpenAuthModal,
   onLogout,
   onReplayWelcome,
   children,
@@ -160,7 +153,13 @@ export function Layout({
     auth?.capabilities?.can_manage_users || auth?.capabilities?.can_publish_artifacts
   );
   const showPersonalAccount = Boolean(auth?.authenticated);
-  const registrationEnabled = auth?.public_registration_enabled !== false;
+  const registrationEnabled = auth?.public_registration_enabled === true;
+  const isAnonymousWorkspace = Boolean(
+    auth?.role === 'public_viewer' && auth.capabilities?.workspace_scope === 'anonymous_ephemeral'
+  );
+  const showWorkspaceHistory = Boolean(
+    auth?.authenticated || auth?.capabilities?.has_private_workspace
+  );
   const roleLabel =
     auth?.role === 'admin'
       ? auth.authenticated
@@ -170,7 +169,9 @@ export function Layout({
         ? `Reviewer · ${auth.username ?? 'guest'}`
         : auth?.role === 'user'
           ? `Workspace · ${auth.full_name || auth.username || 'researcher'}`
-          : 'Public Showcase';
+          : isAnonymousWorkspace
+            ? 'Temporary Workspace'
+            : 'Public Showcase';
 
   const handleSelect = (id: NavPageId) => {
     onNavigate(id);
@@ -264,19 +265,14 @@ export function Layout({
             </div>
           </div>
 
-          {showPersonalAccount && (
+          {showWorkspaceHistory && (
             <div className="cif-nav-section">
-              <div className="cif-nav-section-label">Personal Workspace</div>
-              {PERSONAL_NAV_ITEMS.map((item) => renderNavButton(item, false))}
-            </div>
-          )}
-
-          {!showPersonalAccount && (
-            <div className="cif-nav-section">
-              <div className="cif-nav-section-label">Account Access</div>
-              {AUTH_FLOW_NAV_ITEMS.filter((item) => item.id !== 'signup' || registrationEnabled).map(
-                (item) => renderNavButton(item, false)
-              )}
+              <div className="cif-nav-section-label">
+                {showPersonalAccount ? 'Personal Workspace' : 'Session Workspace'}
+              </div>
+              {PERSONAL_NAV_ITEMS.filter(
+                (item) => showPersonalAccount || item.id === 'personal_results'
+              ).map((item) => renderNavButton(item, false))}
             </div>
           )}
 
@@ -383,7 +379,7 @@ export function Layout({
                         className="cif-auth-action-btn"
                         onClick={onLogout}
                         aria-label="Sign out"
-                        title="Sign out of CIF"
+                        title="Sign out of KARANBODH"
                       >
                         <LogOut size={12} aria-hidden="true" />
                         <span>Sign Out</span>
@@ -391,32 +387,19 @@ export function Layout({
                     )}
                   </>
                 ) : (
-                  <>
-                    {registrationEnabled && (
-                      <button
-                        type="button"
-                        className="cif-auth-action-btn cif-auth-action-accent"
-                        onClick={() => handleSelect('signup')}
-                        aria-label="Create account"
-                        title="Create your KARANBODH account"
-                      >
-                        <UserPlus size={12} aria-hidden="true" />
-                        <span>Sign Up</span>
-                      </button>
-                    )}
-                    {onOpenAuthModal && (
-                      <button
-                        type="button"
-                        className="cif-auth-action-btn"
-                        onClick={onOpenAuthModal}
-                        aria-label="Sign in"
-                        title="Sign in to CIF"
-                      >
-                        <LogIn size={12} aria-hidden="true" />
-                        <span>Sign In</span>
-                      </button>
-                    )}
-                  </>
+                  auth.auth_mode === 'rbac' &&
+                  registrationEnabled && (
+                    <button
+                      type="button"
+                      className="cif-auth-action-btn cif-auth-action-accent"
+                      onClick={() => handleSelect('signup')}
+                      aria-label="Create account"
+                      title="Create your own private KARANBODH workspace"
+                    >
+                      <UserPlus size={12} aria-hidden="true" />
+                      <span>Sign Up</span>
+                    </button>
+                  )
                 )}
               </div>
             )}
@@ -424,22 +407,6 @@ export function Layout({
           </div>
         </header>
 
-        {successNotice && (
-          <div className="cif-role-banner cif-role-banner-success" role="status">
-            <span>
-              <strong>Account Created:</strong> {successNotice}
-            </span>
-            {onDismissSuccessNotice && (
-              <button
-                type="button"
-                className="cif-role-banner-btn"
-                onClick={onDismissSuccessNotice}
-              >
-                Dismiss
-              </button>
-            )}
-          </div>
-        )}
         {apiError && (
           <div className="cif-role-banner cif-role-banner-public" role="alert">
             <span>
@@ -464,30 +431,33 @@ export function Layout({
           </div>
         )}
         {!isDashboard && auth?.auth_mode === 'rbac' && auth.role === 'public_viewer' && (
-          <div className="cif-role-banner cif-role-banner-public" role="status">
-            <span>
-              <strong>Public Showcase Mode (Read-Only):</strong>{' '}
-              {registrationEnabled
-                ? 'Showing explicitly published scientific artifacts. Create an account to upload your own datasets and run real CIF causal analyses.'
-                : 'Showing explicitly published scientific artifacts. Public account registration is currently disabled on this demonstration deployment.'}
-            </span>
-            <div style={{ display: 'flex', gap: 8 }}>
-              {registrationEnabled && (
-                <button
-                  type="button"
-                  className="cif-role-banner-btn"
-                  onClick={() => handleSelect('signup')}
-                >
-                  Create Account
-                </button>
-              )}
-              {onOpenAuthModal && (
-                <button type="button" className="cif-role-banner-btn" onClick={onOpenAuthModal}>
-                  Sign In
-                </button>
-              )}
+          isAnonymousWorkspace ? (
+            <div className="cif-role-banner cif-role-banner-user" role="status">
+              <span>
+                <strong>Isolated Temporary Workspace:</strong> Your uploaded datasets, models,
+                graphs, and analyses stay private to this browser session (retained up to 24h while
+                active) and are never visible to other visitors.
+                {auth.workspace_quota
+                  ? ` Storage: ${(auth.workspace_quota.storage_used_bytes / (1024 * 1024)).toFixed(1)} / ${(auth.workspace_quota.storage_quota_bytes / (1024 * 1024)).toFixed(0)} MB · Datasets: ${auth.workspace_quota.datasets_count}/${auth.workspace_quota.max_datasets}.`
+                  : ''}
+              </span>
+              <button
+                type="button"
+                className="cif-role-banner-btn"
+                onClick={() => handleSelect('personal_results')}
+              >
+                My Results
+              </button>
             </div>
-          </div>
+          ) : (
+            <div className="cif-role-banner cif-role-banner-public" role="status">
+              <span>
+                <strong>Public Showcase Mode (Read-Only):</strong> Displaying explicitly published
+                KARANBODH scientific artifacts. Protected administrative, dataset ingestion, and
+                private workspace operations require authorized access.
+              </span>
+            </div>
+          )
         )}
         {!isDashboard && auth?.auth_mode === 'rbac' && auth.role === 'user' && (
           <div className="cif-role-banner cif-role-banner-user" role="status">

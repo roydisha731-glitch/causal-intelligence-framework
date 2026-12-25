@@ -2919,7 +2919,7 @@ export interface RoleCapabilities {
   can_manage_own_account: boolean;
   is_sandboxed: boolean;
   has_private_workspace: boolean;
-  workspace_scope: 'public' | 'personal' | 'reviewer_sandbox' | 'platform';
+  workspace_scope: 'public' | 'anonymous_ephemeral' | 'personal' | 'reviewer_sandbox' | 'platform';
 }
 
 export interface AuthMeResponse {

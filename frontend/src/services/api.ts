@@ -84,7 +84,6 @@ import type {
   InterventionRequest,
   InterventionResultRecord,
   InterventionValidationReport,
-  LoginRequest,
   MissingDataPolicy,
   ModelEvaluationReport,
   MonitoringAlertRecord,
@@ -1505,13 +1504,6 @@ export class CIFApiClient {
 
   public register(payload: RegisterRequest): Promise<AuthMeResponse> {
     return this.request<AuthMeResponse>('/api/v1/auth/register', {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    });
-  }
-
-  public login(payload: LoginRequest): Promise<AuthMeResponse> {
-    return this.request<AuthMeResponse>('/api/v1/auth/login', {
       method: 'POST',
       body: JSON.stringify(payload),
     });

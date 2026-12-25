@@ -6,14 +6,14 @@ import type { AuthMeResponse } from '../types/cif';
 interface SignUpPageProps {
   registrationEnabled?: boolean;
   onRegistered: (auth: AuthMeResponse) => void;
-  onNavigateSignIn: () => void;
+  onReturnToDashboard: () => void;
   onNavigateForgotPassword?: () => void;
 }
 
 export function SignUpPage({
   registrationEnabled = true,
   onRegistered,
-  onNavigateSignIn,
+  onReturnToDashboard,
   onNavigateForgotPassword,
 }: SignUpPageProps) {
   const [fullName, setFullName] = useState('');
@@ -23,7 +23,6 @@ export function SignUpPage({
   const [confirmPassword, setConfirmPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [duplicateConflict, setDuplicateConflict] = useState(false);
 
   const hasMinLen = password.length >= 12;
@@ -35,7 +34,6 @@ export function SignUpPage({
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
-    setSuccessMessage(null);
     setDuplicateConflict(false);
     if (!passwordsMatch) {
       setError('Password and confirmation do not match.');
@@ -54,9 +52,6 @@ export function SignUpPage({
       cifApi.setCsrfToken(auth.csrf_token);
       setPassword('');
       setConfirmPassword('');
-      setSuccessMessage(
-        `Account created successfully! Welcome to KARANBODH, ${auth.full_name || fullName.trim()}. Your account is active immediately—you can use your workspace now or sign in anytime with your email and password.`
-      );
       onRegistered(auth);
     } catch (err) {
       if (err instanceof CIFApiError && err.status === 409) {
@@ -75,20 +70,18 @@ export function SignUpPage({
       <section className="cif-page cif-auth-page" aria-labelledby="cif-signup-disabled-heading">
         <div className="cif-auth-card">
           <div className="cif-auth-card-head">
-            <span className="cif-eyebrow">KARANBODH · Public Demonstration Mode</span>
+            <span className="cif-eyebrow">KARANBODH · Public Scientific Workspace</span>
             <h2 id="cif-signup-disabled-heading">
               <ShieldCheck size={20} aria-hidden="true" /> Public Registration Currently Disabled
             </h2>
             <p className="cif-muted">
-              New account creation is disabled on this public demonstration deployment to protect
-              user privacy and avoid storing personal workspaces on ephemeral infrastructure. You
-              can continue exploring the read-only Public Showcase or sign in with an authorized
-              account.
+              New account creation is currently disabled on this deployment. You can explore the
+              KARANBODH workspaces directly from the dashboard without creating an account.
             </p>
           </div>
           <div className="cif-auth-actions" style={{ marginTop: 12 }}>
-            <button type="button" className="cif-btn-primary" onClick={onNavigateSignIn}>
-              Sign In With Authorized Account
+            <button type="button" className="cif-btn-primary" onClick={onReturnToDashboard}>
+              Explore Workspaces
             </button>
           </div>
         </div>
@@ -100,7 +93,7 @@ export function SignUpPage({
     <section className="cif-page cif-auth-page" aria-labelledby="cif-signup-heading">
       <div className="cif-auth-card">
         <div className="cif-auth-card-head">
-          <span className="cif-eyebrow">KARANBODH · CIF — Causal Intelligence Framework</span>
+          <span className="cif-eyebrow">KARANBODH · Private Research Workspace</span>
           <h2 id="cif-signup-heading">
             <UserPlus size={20} aria-hidden="true" /> Create Your Private KARANBODH Workspace
           </h2>
@@ -202,25 +195,14 @@ export function SignUpPage({
             <li className={passwordsMatch ? 'met' : ''}>Passwords match</li>
           </ul>
 
-          {successMessage && (
-            <div className="cif-alert cif-alert-success" role="status">
-              {successMessage}
-            </div>
-          )}
-
           {error && (
             <div className="cif-alert cif-alert-error" role="alert">
               <div>{error}</div>
-              {duplicateConflict && (
+              {duplicateConflict && onNavigateForgotPassword && (
                 <div className="cif-auth-actions" style={{ marginTop: 10 }}>
-                  <button type="button" className="cif-btn-secondary" onClick={onNavigateSignIn}>
-                    Sign In
+                  <button type="button" className="cif-link-btn" onClick={onNavigateForgotPassword}>
+                    Forgot Password?
                   </button>
-                  {onNavigateForgotPassword && (
-                    <button type="button" className="cif-link-btn" onClick={onNavigateForgotPassword}>
-                      Forgot Password?
-                    </button>
-                  )}
                 </div>
               )}
             </div>
@@ -233,18 +215,9 @@ export function SignUpPage({
         </form>
 
         <div className="cif-auth-card-footer">
-          <span>Already have an account?</span>
-          <button type="button" className="cif-link-btn" onClick={onNavigateSignIn}>
-            Sign In
+          <button type="button" className="cif-link-btn" onClick={onReturnToDashboard}>
+            Return to Dashboard
           </button>
-          {onNavigateForgotPassword && (
-            <>
-              <span aria-hidden="true">·</span>
-              <button type="button" className="cif-link-btn" onClick={onNavigateForgotPassword}>
-                Forgot password?
-              </button>
-            </>
-          )}
         </div>
       </div>
     </section>

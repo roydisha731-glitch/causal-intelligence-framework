@@ -1,5 +1,4 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
-import { AuthModal } from './components/AuthModal';
 import { CapabilityWorkspaceShell } from './components/CapabilityWorkspaceShell';
 import { PersistentCifLogo } from './components/CifAnimatedLogo';
 import { Layout, type ApiErrorKind } from './components/Layout';
@@ -205,8 +204,8 @@ function classifyBackendError(
       return {
         kind: 'access_policy',
         message: healthOnline
-          ? 'The CIF backend is online, but public read-only catalog access is currently restricted by server authentication policy. Sign in with an authorized account to continue.'
-          : `The CIF backend restricted access under server authentication policy (HTTP ${err.status}). Sign in with an authorized account to continue.`,
+          ? 'The CIF backend is online, but public read-only catalog access is currently restricted by server authentication policy.'
+          : `The CIF backend restricted access under server authentication policy (HTTP ${err.status}).`,
       };
     }
     if (err.status === 0 || err.status === 502 || err.status === 503 || err.status === 504) {
@@ -228,32 +227,22 @@ function classifyBackendError(
   };
 }
 
-function getInitialPageFromLocation(): NavPageId {
-  if (typeof window === 'undefined') return 'dashboard';
-  const normalized = window.location.pathname.replace(/\/+$/, '').toLowerCase();
-  if (normalized === '/signup' || normalized === '/register') return 'signup';
-  if (normalized === '/forgot-password' || normalized === '/reset-password') return 'forgot_password';
-  return 'dashboard';
-}
-
 export interface AppProps {
   initialSkipWelcome?: boolean;
 }
 
 export function App({ initialSkipWelcome = false }: AppProps = {}) {
-  const initialRoutePage = getInitialPageFromLocation();
-  const skipSplash = initialSkipWelcome || initialRoutePage !== 'dashboard';
   const [showWelcome, setShowWelcome] = useState<boolean>(() =>
-    skipSplash ? false : shouldShowWelcomeInitially()
+    initialSkipWelcome ? false : shouldShowWelcomeInitially()
   );
   const [logoMode, setLogoMode] = useState<'splash' | 'docked'>(() =>
-    (skipSplash ? false : shouldShowWelcomeInitially()) ? 'splash' : 'docked'
+    (initialSkipWelcome ? false : shouldShowWelcomeInitially()) ? 'splash' : 'docked'
   );
   const [splashStepIndex, setSplashStepIndex] = useState<number>(0);
   const [reducedMotion, setReducedMotion] = useState<boolean>(() => detectReducedMotion());
   const [welcomeReplayKey, setWelcomeReplayKey] = useState<number>(0);
 
-  const [activePage, setActivePage] = useState<NavPageId>(initialRoutePage);
+  const [activePage, setActivePage] = useState<NavPageId>('dashboard');
   const [discoveryTab, setDiscoveryTab] = useState<string>('discovery');
   const [effectTab, setEffectTab] = useState<string>('estimation');
   const [explainTab, setExplainTab] = useState<string>('explainability');
@@ -262,7 +251,6 @@ export function App({ initialSkipWelcome = false }: AppProps = {}) {
   const [selectedDomain, setSelectedDomain] = useState<DomainType>('healthcare');
   const [initialLoading, setInitialLoading] = useState<boolean>(true);
   const [auth, setAuth] = useState<AuthMeResponse | null>(null);
-  const [authModalOpen, setAuthModalOpen] = useState<boolean>(false);
   const [passwordResetToken, setPasswordResetToken] = useState<string>('');
 
   const [health, setHealth] = useState<HealthResponse | null>(null);
@@ -311,7 +299,6 @@ export function App({ initialSkipWelcome = false }: AppProps = {}) {
 
   const [apiError, setApiError] = useState<string | null>(null);
   const [apiErrorKind, setApiErrorKind] = useState<ApiErrorKind | null>(null);
-  const [successNotice, setSuccessNotice] = useState<string | null>(null);
 
   useEffect(() => {
     if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
@@ -406,7 +393,10 @@ export function App({ initialSkipWelcome = false }: AppProps = {}) {
         setAuth(authRes);
         cifApi.setCsrfToken(authRes.csrf_token ?? null);
       }
-      const isPublicRbac = authRes?.auth_mode === 'rbac' && authRes.role === 'public_viewer';
+      const isPublicReadOnly =
+        authRes?.auth_mode === 'rbac' &&
+        authRes.role === 'public_viewer' &&
+        !authRes.capabilities?.can_submit_monitoring_feedback;
 
       const healthRes = await cifApi.getHealth();
       setHealth(healthRes);
@@ -503,9 +493,9 @@ export function App({ initialSkipWelcome = false }: AppProps = {}) {
         cifApi.getAbstentionGates().catch(() => []),
         cifApi.getAbstentionResults().catch(() => []),
         cifApi.getRecommendationResults().catch(() => []),
-        isPublicRbac ? Promise.resolve([]) : cifApi.getHumanFeedback().catch(() => []),
-        isPublicRbac ? Promise.resolve([]) : cifApi.getMonitoringAlerts().catch(() => []),
-        isPublicRbac ? Promise.resolve([]) : cifApi.getMonitoringEvents().catch(() => []),
+        isPublicReadOnly ? Promise.resolve([]) : cifApi.getHumanFeedback().catch(() => []),
+        isPublicReadOnly ? Promise.resolve([]) : cifApi.getMonitoringAlerts().catch(() => []),
+        isPublicReadOnly ? Promise.resolve([]) : cifApi.getMonitoringEvents().catch(() => []),
       ]);
       setAlgorithms(algosRes);
       setModels(modelsRes);
@@ -706,23 +696,6 @@ export function App({ initialSkipWelcome = false }: AppProps = {}) {
         />
       )}
 
-      <AuthModal
-        open={authModalOpen}
-        onClose={() => setAuthModalOpen(false)}
-        onAuthenticated={(nextAuth) => {
-          setAuth(nextAuth);
-          cifApi.setCsrfToken(nextAuth.csrf_token);
-          if (activePage === 'signup' || activePage === 'forgot_password') {
-            setActivePage('dashboard');
-          }
-          void loadBackendData();
-        }}
-        onOpenSignUp={
-          auth?.public_registration_enabled === false ? undefined : () => handleNavigate('signup')
-        }
-        onOpenForgotPassword={() => handleNavigate('forgot_password')}
-      />
-
       <Layout
         activePage={activePage}
         onNavigate={handleNavigate}
@@ -731,12 +704,9 @@ export function App({ initialSkipWelcome = false }: AppProps = {}) {
         auth={auth}
         apiError={apiError}
         apiErrorKind={apiErrorKind}
-        successNotice={successNotice}
-        onDismissSuccessNotice={() => setSuccessNotice(null)}
         onRetryConnection={() => {
           void loadBackendData();
         }}
-        onOpenAuthModal={() => setAuthModalOpen(true)}
         onLogout={() => {
           void cifApi
             .logout()
@@ -758,7 +728,6 @@ export function App({ initialSkipWelcome = false }: AppProps = {}) {
         {activePage === 'dashboard' && (
           <DashboardPage
             auth={auth}
-            onOpenAuthModal={() => setAuthModalOpen(true)}
             health={health}
             domains={domains}
             datasets={datasets}
@@ -1093,20 +1062,17 @@ export function App({ initialSkipWelcome = false }: AppProps = {}) {
           />
         )}
 
-        {/* Unified Registration, Password Recovery & Personal Workspace Pages */}
+        {/* Registration, Password Recovery & Workspace Pages (public Sign In removed) */}
         {activePage === 'signup' && (
           <SignUpPage
             registrationEnabled={auth?.public_registration_enabled !== false}
             onRegistered={(nextAuth) => {
               setAuth(nextAuth);
               cifApi.setCsrfToken(nextAuth.csrf_token);
-              setSuccessNotice(
-                `Welcome to KARANBODH, ${nextAuth.full_name || nextAuth.email || 'researcher'}. Your account is active immediately—you can use your private workspace now or sign in anytime with your email and password.`
-              );
               handleNavigate('dashboard');
               void loadBackendData();
             }}
-            onNavigateSignIn={() => setAuthModalOpen(true)}
+            onReturnToDashboard={() => handleNavigate('dashboard')}
             onNavigateForgotPassword={() => handleNavigate('forgot_password')}
           />
         )}
@@ -1116,9 +1082,8 @@ export function App({ initialSkipWelcome = false }: AppProps = {}) {
             onPasswordResetComplete={() => {
               setPasswordResetToken('');
               handleNavigate('dashboard');
-              setAuthModalOpen(true);
             }}
-            onNavigateSignIn={() => setAuthModalOpen(true)}
+            onReturnToDashboard={() => handleNavigate('dashboard')}
           />
         )}
         {activePage === 'account_security' && auth?.authenticated && (
@@ -1134,7 +1099,8 @@ export function App({ initialSkipWelcome = false }: AppProps = {}) {
             }}
           />
         )}
-        {activePage === 'personal_results' && auth?.authenticated && (
+        {activePage === 'personal_results' &&
+          (auth?.authenticated || auth?.capabilities?.has_private_workspace) && (
           <PersonalResultsPage
             auth={auth}
             datasets={datasets}

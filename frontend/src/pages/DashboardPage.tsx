@@ -12,7 +12,6 @@ import {
   ShieldCheck,
   Sparkles,
   Upload,
-  UserPlus,
 } from 'lucide-react';
 import { CifAnimatedLogoSvg } from '../components/CifAnimatedLogo';
 import { detectReducedMotion } from '../components/WelcomeSplash';
@@ -63,7 +62,6 @@ export type NavPageId =
 
 interface DashboardPageProps {
   auth?: AuthMeResponse | null;
-  onOpenAuthModal?: () => void;
   health: HealthResponse | null;
   domains: DomainAdapterSummary[];
   datasets: DatasetMetadata[];
@@ -104,7 +102,6 @@ interface WorkspaceCardConfig {
 
 export function DashboardPage({
   auth,
-  onOpenAuthModal,
   datasets,
   models,
   discoveryResults,
@@ -342,33 +339,31 @@ export function DashboardPage({
             <div className="cif-hero-actions">
               {auth?.auth_mode === 'rbac' && auth.role === 'public_viewer' ? (
                 <>
-                  {auth.public_registration_enabled !== false ? (
+                  <button
+                    type="button"
+                    className="cif-btn-blush"
+                    onClick={handleScrollToWorkspaces}
+                  >
+                    <ArrowRight size={14} aria-hidden="true" />
+                    <span>Explore Workspaces</span>
+                  </button>
+                  {auth.capabilities?.can_upload_datasets ? (
                     <button
                       type="button"
-                      className="cif-btn-blush"
-                      onClick={() => onNavigate('signup')}
+                      className="cif-btn-hero-ghost"
+                      onClick={() => onNavigate('data_intelligence')}
                     >
-                      <UserPlus size={14} aria-hidden="true" />
-                      <span>Create Free Workspace</span>
+                      <Upload size={14} aria-hidden="true" />
+                      <span>Upload Dataset</span>
                     </button>
                   ) : (
                     <button
                       type="button"
-                      className="cif-btn-blush"
-                      onClick={handleScrollToWorkspaces}
-                    >
-                      <ArrowRight size={14} aria-hidden="true" />
-                      <span>Explore Workspaces</span>
-                    </button>
-                  )}
-                  {onOpenAuthModal && (
-                    <button
-                      type="button"
                       className="cif-btn-hero-ghost"
-                      onClick={onOpenAuthModal}
+                      onClick={() => onNavigate('pipeline')}
                     >
-                      <ArrowRight size={14} aria-hidden="true" />
-                      <span>Sign In</span>
+                      <GitBranch size={14} aria-hidden="true" />
+                      <span>Inspect 6-Stage Map</span>
                     </button>
                   )}
                 </>
@@ -409,19 +404,6 @@ export function DashboardPage({
                 </>
               )}
             </div>
-
-            {!auth?.authenticated && auth?.public_registration_enabled !== false && (
-              <div className="cif-hero-register-cta">
-                <span>New to KARANBODH?</span>
-                <button
-                  type="button"
-                  className="cif-hero-register-link"
-                  onClick={() => onNavigate('signup')}
-                >
-                  Create your account
-                </button>
-              </div>
-            )}
           </div>
 
           <div

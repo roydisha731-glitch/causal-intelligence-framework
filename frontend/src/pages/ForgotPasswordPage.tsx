@@ -5,13 +5,13 @@ import { cifApi, formatApiError } from '../services/api';
 interface ForgotPasswordPageProps {
   initialResetToken?: string;
   onPasswordResetComplete: () => void;
-  onNavigateSignIn: () => void;
+  onReturnToDashboard: () => void;
 }
 
 export function ForgotPasswordPage({
   initialResetToken = '',
   onPasswordResetComplete,
-  onNavigateSignIn,
+  onReturnToDashboard,
 }: ForgotPasswordPageProps) {
   const [step, setStep] = useState<'request' | 'reset' | 'done'>(() =>
     initialResetToken.trim() ? 'reset' : 'request'
@@ -72,7 +72,9 @@ export function ForgotPasswordPage({
       setInfo(res.message);
       setStep('done');
     } catch (err) {
-      setError(formatApiError(err, 'Unable to reset password. Verify the reset link and password strength.'));
+      setError(
+        formatApiError(err, 'Unable to reset password. Verify the reset link and password strength.')
+      );
     } finally {
       setSubmitting(false);
     }
@@ -82,7 +84,7 @@ export function ForgotPasswordPage({
     <section className="cif-page cif-auth-page" aria-labelledby="cif-recovery-heading">
       <div className="cif-auth-card">
         <div className="cif-auth-card-head">
-          <span className="cif-eyebrow">KARANBODH · Account Recovery · Single-Use Reset Link</span>
+          <span className="cif-eyebrow">KARANBODH · Single-Use Password Reset</span>
           <h2 id="cif-recovery-heading">
             <KeyRound size={20} aria-hidden="true" /> Reset Your Password
           </h2>
@@ -206,14 +208,14 @@ export function ForgotPasswordPage({
         {step === 'done' && (
           <div style={{ marginTop: 12 }}>
             <button type="button" className="cif-btn-primary" onClick={onPasswordResetComplete}>
-              Sign In With New Password
+              Return to Dashboard
             </button>
           </div>
         )}
 
         <div className="cif-auth-card-footer">
-          <button type="button" className="cif-link-btn" onClick={onNavigateSignIn}>
-            Return to Sign In
+          <button type="button" className="cif-link-btn" onClick={onReturnToDashboard}>
+            Return to Dashboard
           </button>
         </div>
       </div>

@@ -400,11 +400,11 @@ export function DatasetsPage({
             />
           ) : (
             <div className="cif-card" role="note" aria-label="Dataset upload restricted">
-              <h3>Dataset Ingestion Requires an Account</h3>
+              <h3>Dataset Ingestion Is Restricted</h3>
               <p className="cif-muted">
-                Uploading new datasets requires a verified <strong>Registered User</strong> workspace
-                or <strong>Admin</strong> permissions. Sign in or create a free account to analyze your
-                own datasets, or inspect published public showcase datasets on the right.
+                Uploading new datasets is restricted to authorized <strong>Administrators</strong>{' '}
+                and private workspace owners. You can inspect explicitly published public showcase
+                datasets on the right.
               </p>
             </div>
           )}
