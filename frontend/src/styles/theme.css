@@ -496,6 +496,32 @@ textarea:focus-visible,
   letter-spacing: 0.04em;
 }
 
+.cif-app-footer {
+  margin-top: auto;
+  padding: 0.85rem 1.5rem;
+  border-top: 1px solid var(--border-hairline);
+  background: var(--bg-elevated);
+  color: var(--text-secondary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  font-size: 0.78rem;
+  letter-spacing: 0.02em;
+}
+
+.cif-app-footer-brand {
+  font-family: var(--font-mono);
+  font-weight: 600;
+  color: var(--brand-burgundy);
+  letter-spacing: 0.08em;
+}
+
+.cif-app-footer-sep {
+  opacity: 0.55;
+}
+
 /* Mobile Drawer Backdrop */
 .cif-mobile-backdrop {
   display: none;
@@ -1267,11 +1293,20 @@ textarea:focus-visible,
 .cif-hero h2 {
   margin: 0;
   font-family: var(--font-display);
-  font-size: clamp(1.85rem, 2.9vw, 2.45rem);
+  font-size: clamp(2.15rem, 3.6vw, 2.95rem);
   font-weight: 600;
-  letter-spacing: -0.02em;
-  line-height: 1.12;
+  letter-spacing: 0.04em;
+  line-height: 1.08;
   color: #fffaf5;
+}
+
+.cif-hero-framework {
+  margin: 0.45rem 0 0;
+  font-family: var(--font-sans);
+  font-size: clamp(0.96rem, 1.3vw, 1.12rem);
+  font-weight: 500;
+  letter-spacing: 0.03em;
+  color: rgba(254, 215, 184, 0.94);
 }
 
 .cif-hero-tagline {
@@ -1298,6 +1333,33 @@ textarea:focus-visible,
   gap: 0.65rem;
   flex-wrap: wrap;
   margin-top: 1.35rem;
+}
+
+.cif-hero-register-cta {
+  margin-top: 0.9rem;
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  font-size: 0.88rem;
+  color: rgba(254, 215, 184, 0.9);
+}
+
+.cif-hero-register-link {
+  background: none;
+  border: none;
+  padding: 0;
+  color: #fed7b8;
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.cif-hero-register-link:hover,
+.cif-hero-register-link:focus-visible {
+  color: #ffffff;
 }
 
 .cif-btn-blush {
@@ -2554,6 +2616,23 @@ textarea:focus-visible,
   animation: cifParticleGlow 2.2s ease-in-out infinite alternate;
 }
 
+.cif-welcome-brand {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 0.35rem;
+  padding: 0.24rem 0.72rem;
+  border-radius: 999px;
+  border: 1px solid rgba(254, 215, 184, 0.45);
+  background: rgba(254, 215, 184, 0.12);
+  color: #fed7b8;
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
 .cif-welcome-title {
   margin: 0;
   font-family: var(--font-display);
@@ -2566,6 +2645,16 @@ textarea:focus-visible,
   -webkit-background-clip: text;
   background-clip: text;
   -webkit-text-fill-color: transparent;
+}
+
+.cif-welcome-tagline {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: rgba(254, 215, 184, 0.92);
 }
 
 .cif-welcome-subtitle {
@@ -3221,8 +3310,30 @@ textarea:focus-visible,
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding-top: 8px;
-  border-top: 1px solid rgba(89, 23, 27, 0.12);
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  padding-top: 10px;
+  border-top: 1px solid rgba(89, 23, 27, 0.14);
+}
+
+.cif-auth-signup-callout {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+}
+
+.cif-link-btn-strong {
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.cif-role-banner-success {
+  background: #ebf6f2;
+  border-bottom: 1px solid rgba(26, 104, 82, 0.25);
+  color: #124d3c;
 }
 
 .cif-auth-page {

@@ -7,11 +7,11 @@ export function ProjectOverviewPage() {
         <div>
           <h2>Platform Overview</h2>
           <p>
-            Research purpose, scientific principles, and domain-independent design of the Causal
-            Intelligence Framework (CIF).
+            Research purpose, scientific principles, and domain-independent design of KARANBODH
+            (CIF — Causal Intelligence Framework · Decision Science Platform).
           </p>
         </div>
-        <span className="cif-badge cif-badge-burgundy">Research Platform</span>
+        <span className="cif-badge cif-badge-burgundy">KARANBODH</span>
       </div>
 
       <div className="cif-card">

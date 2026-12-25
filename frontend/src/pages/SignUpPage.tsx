@@ -23,6 +23,7 @@ export function SignUpPage({
   const [confirmPassword, setConfirmPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [duplicateConflict, setDuplicateConflict] = useState(false);
 
   const hasMinLen = password.length >= 12;
@@ -34,6 +35,7 @@ export function SignUpPage({
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
+    setSuccessMessage(null);
     setDuplicateConflict(false);
     if (!passwordsMatch) {
       setError('Password and confirmation do not match.');
@@ -52,6 +54,9 @@ export function SignUpPage({
       cifApi.setCsrfToken(auth.csrf_token);
       setPassword('');
       setConfirmPassword('');
+      setSuccessMessage(
+        `Account created successfully! Welcome to KARANBODH, ${auth.full_name || fullName.trim()}. Your account is active immediately—you can use your workspace now or sign in anytime with your email and password.`
+      );
       onRegistered(auth);
     } catch (err) {
       if (err instanceof CIFApiError && err.status === 409) {
@@ -70,7 +75,7 @@ export function SignUpPage({
       <section className="cif-page cif-auth-page" aria-labelledby="cif-signup-disabled-heading">
         <div className="cif-auth-card">
           <div className="cif-auth-card-head">
-            <span className="cif-eyebrow">Causal Observatory · Public Demonstration Mode</span>
+            <span className="cif-eyebrow">KARANBODH · Public Demonstration Mode</span>
             <h2 id="cif-signup-disabled-heading">
               <ShieldCheck size={20} aria-hidden="true" /> Public Registration Currently Disabled
             </h2>
@@ -95,9 +100,9 @@ export function SignUpPage({
     <section className="cif-page cif-auth-page" aria-labelledby="cif-signup-heading">
       <div className="cif-auth-card">
         <div className="cif-auth-card-head">
-          <span className="cif-eyebrow">Causal Observatory · Private Research Workspace</span>
+          <span className="cif-eyebrow">KARANBODH · CIF — Causal Intelligence Framework</span>
           <h2 id="cif-signup-heading">
-            <UserPlus size={20} aria-hidden="true" /> Create Your Private CIF Workspace
+            <UserPlus size={20} aria-hidden="true" /> Create Your Private KARANBODH Workspace
           </h2>
           <p className="cif-muted">
             Register once with your email and password to immediately open your isolated CIF
@@ -197,6 +202,12 @@ export function SignUpPage({
             <li className={passwordsMatch ? 'met' : ''}>Passwords match</li>
           </ul>
 
+          {successMessage && (
+            <div className="cif-alert cif-alert-success" role="status">
+              {successMessage}
+            </div>
+          )}
+
           {error && (
             <div className="cif-alert cif-alert-error" role="alert">
               <div>{error}</div>
@@ -226,6 +237,14 @@ export function SignUpPage({
           <button type="button" className="cif-link-btn" onClick={onNavigateSignIn}>
             Sign In
           </button>
+          {onNavigateForgotPassword && (
+            <>
+              <span aria-hidden="true">·</span>
+              <button type="button" className="cif-link-btn" onClick={onNavigateForgotPassword}>
+                Forgot password?
+              </button>
+            </>
+          )}
         </div>
       </div>
     </section>

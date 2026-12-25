@@ -1,5 +1,7 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { AuthModal } from '../components/AuthModal';
+import { Layout } from '../components/Layout';
 import { AccountSecurityPage } from '../pages/AccountSecurityPage';
 import { ForgotPasswordPage } from '../pages/ForgotPasswordPage';
 import { PersonalResultsPage } from '../pages/PersonalResultsPage';
@@ -89,7 +91,136 @@ describe('Unified Registration, Password Reset Links, Account Security & Workspa
         confirm_password: 'StrongCausal2026!',
       });
       expect(onRegistered).toHaveBeenCalledWith(USER_AUTH);
+      expect(screen.getByRole('status')).toHaveTextContent(
+        /Account created successfully! Welcome to KARANBODH/i
+      );
     });
+  });
+
+  it('rejects password and confirm password mismatch on SignUpPage before submitting', async () => {
+    const regSpy = vi.spyOn(cifApi, 'register');
+    const onNavigateForgotPassword = vi.fn();
+
+    render(
+      <SignUpPage
+        onRegistered={vi.fn()}
+        onNavigateSignIn={vi.fn()}
+        onNavigateForgotPassword={onNavigateForgotPassword}
+      />
+    );
+
+    fireEvent.change(screen.getByLabelText(/Full Name/i), {
+      target: { value: 'Dr. Ada Lovelace' },
+    });
+    fireEvent.change(screen.getByLabelText(/Email Address/i), {
+      target: { value: 'ada@lab.org' },
+    });
+    fireEvent.change(screen.getByLabelText(/Date of Birth/i), {
+      target: { value: '1990-12-10' },
+    });
+    fireEvent.change(screen.getByPlaceholderText(/At least 12 characters/i), {
+      target: { value: 'StrongCausal2026!' },
+    });
+    fireEvent.change(screen.getByPlaceholderText(/Repeat password/i), {
+      target: { value: 'DifferentPass2026!' },
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /Create Account/i }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      /Password and confirmation do not match\./i
+    );
+    expect(regSpy).not.toHaveBeenCalled();
+
+    // Forgot password link stays directly accessible on SignUpPage
+    fireEvent.click(screen.getByRole('button', { name: /Forgot password\?/i }));
+    expect(onNavigateForgotPassword).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows invalid credentials error on wrong password in AuthModal and links cleanly to Sign Up and Forgot Password', async () => {
+    vi.spyOn(cifApi, 'login').mockRejectedValueOnce(
+      new CIFApiError(
+        401,
+        { error_code: 'INVALID_CREDENTIALS', message: 'Invalid email or password.' },
+        'Unauthorized'
+      )
+    );
+    const onOpenSignUp = vi.fn();
+    const onOpenForgotPassword = vi.fn();
+
+    render(
+      <AuthModal
+        open
+        onClose={vi.fn()}
+        onAuthenticated={vi.fn()}
+        onOpenSignUp={onOpenSignUp}
+        onOpenForgotPassword={onOpenForgotPassword}
+      />
+    );
+
+    fireEvent.change(screen.getByLabelText(/Email Address/i), {
+      target: { value: 'alice@lab.org' },
+    });
+    fireEvent.change(screen.getByLabelText(/Password/i), {
+      target: { value: 'WrongPassword2026!' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /^Sign In$/i }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(/Invalid email or password\./i);
+
+    fireEvent.click(screen.getByRole('button', { name: /Create Account \/ Sign Up/i }));
+    expect(onOpenSignUp).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole('button', { name: /Forgot password\?/i }));
+    expect(onOpenForgotPassword).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows Account Access items in Layout drawer and displays a dismissible Account Created banner', () => {
+    const onNavigate = vi.fn();
+    const onDismissSuccess = vi.fn();
+    render(
+      <Layout
+        activePage="dashboard"
+        onNavigate={onNavigate}
+        selectedDomain="healthcare"
+        health={null}
+        auth={{
+          authenticated: false,
+          role: 'public_viewer',
+          auth_mode: 'rbac',
+          public_registration_enabled: true,
+          user_id: null,
+          username: null,
+          expires_at: null,
+          csrf_token: null,
+          capabilities: {
+            ...USER_AUTH.capabilities,
+            can_upload_datasets: false,
+            can_manage_own_account: false,
+            has_private_workspace: false,
+            workspace_scope: 'public',
+          },
+        }}
+        successNotice="Account created successfully! Welcome to KARANBODH."
+        onDismissSuccessNotice={onDismissSuccess}
+        onOpenAuthModal={vi.fn()}
+      >
+        <div>Body</div>
+      </Layout>
+    );
+
+    expect(screen.getByRole('status')).toHaveTextContent(
+      /Account created successfully! Welcome to KARANBODH\./i
+    );
+    fireEvent.click(screen.getByRole('button', { name: /Dismiss/i }));
+    expect(onDismissSuccess).toHaveBeenCalledTimes(1);
+
+    // Open navigation drawer and verify Account Access -> Create Account & Password Recovery
+    fireEvent.click(screen.getByRole('button', { name: /Open navigation menu/i }));
+    const nav = screen.getByRole('complementary', { name: /Primary Navigation/i });
+    expect(within(nav).getByText(/Account Access/i)).toBeInTheDocument();
+    fireEvent.click(within(nav).getByRole('button', { name: /^Create Account$/i }));
+    expect(onNavigate).toHaveBeenCalledWith('signup');
   });
 
   it('displays Sign In and Forgot Password actions on HTTP 409 duplicate registration', async () => {
@@ -129,7 +260,8 @@ describe('Unified Registration, Password Reset Links, Account Security & Workspa
     await waitFor(() => {
       expect(screen.getByText(/An account with this email address already exists/i)).toBeInTheDocument();
     });
-    fireEvent.click(screen.getByRole('button', { name: /Forgot Password\?/i }));
+    const alertBox = screen.getByRole('alert');
+    fireEvent.click(within(alertBox).getByRole('button', { name: /Forgot Password\?/i }));
     expect(onNavigateForgotPassword).toHaveBeenCalledTimes(1);
   });
 

@@ -40,6 +40,8 @@ interface LayoutProps {
   auth?: AuthMeResponse | null;
   apiError?: string | null;
   apiErrorKind?: ApiErrorKind | null;
+  successNotice?: string | null;
+  onDismissSuccessNotice?: () => void;
   onRetryConnection?: () => void;
   onOpenAuthModal?: () => void;
   onLogout?: () => void;
@@ -122,6 +124,8 @@ export function Layout({
   auth,
   apiError,
   apiErrorKind,
+  successNotice,
+  onDismissSuccessNotice,
   onRetryConnection,
   onOpenAuthModal,
   onLogout,
@@ -230,8 +234,8 @@ export function Layout({
               CIF
             </span>
             <div className="cif-brand-text">
-              <h1>Causal Intelligence</h1>
-              <p>Causal Observatory</p>
+              <h1>KARANBODH</h1>
+              <p>CIF — Causal Intelligence Framework</p>
             </div>
           </div>
 
@@ -267,6 +271,15 @@ export function Layout({
             </div>
           )}
 
+          {!showPersonalAccount && (
+            <div className="cif-nav-section">
+              <div className="cif-nav-section-label">Account Access</div>
+              {AUTH_FLOW_NAV_ITEMS.filter((item) => item.id !== 'signup' || registrationEnabled).map(
+                (item) => renderNavButton(item, false)
+              )}
+            </div>
+          )}
+
           <div className="cif-nav-section" style={{ marginTop: 'auto' }}>
             <button
               type="button"
@@ -288,7 +301,7 @@ export function Layout({
 
         <div className="cif-sidebar-footer">
           <div className="cif-epistemic-pill">P(Y|X) ≠ P(Y|do(X))</div>
-          <div className="cif-sidebar-footnote">Evidence-Gated · Human-in-the-Loop</div>
+          <div className="cif-sidebar-footnote">KARANBODH · Decision Science Platform</div>
         </div>
       </aside>
 
@@ -313,14 +326,14 @@ export function Layout({
               className="cif-header-logo-dock"
               data-cif-logo-dock="true"
               onClick={() => handleSelect('dashboard')}
-              aria-label="Causal Intelligence Framework Home"
-              title="Causal Intelligence Framework — Observatory Bench"
+              aria-label="KARANBODH Home"
+              title="KARANBODH | CIF — Causal Intelligence Framework · Decision Science Platform"
             />
             <span className="cif-topbar-coord" aria-hidden="true">
               {currentNav?.code ?? '00'}
             </span>
             <div className="cif-topbar-title">
-              CIF Observatory / <strong>{currentNav?.label ?? 'Dashboard'}</strong>
+              KARANBODH / <strong>{currentNav?.label ?? 'Dashboard'}</strong>
             </div>
           </div>
 
@@ -379,13 +392,13 @@ export function Layout({
                   </>
                 ) : (
                   <>
-                    {auth.auth_mode === 'rbac' && registrationEnabled && (
+                    {registrationEnabled && (
                       <button
                         type="button"
                         className="cif-auth-action-btn cif-auth-action-accent"
                         onClick={() => handleSelect('signup')}
                         aria-label="Create account"
-                        title="Create your own private CIF causal workspace"
+                        title="Create your KARANBODH account"
                       >
                         <UserPlus size={12} aria-hidden="true" />
                         <span>Sign Up</span>
@@ -411,6 +424,22 @@ export function Layout({
           </div>
         </header>
 
+        {successNotice && (
+          <div className="cif-role-banner cif-role-banner-success" role="status">
+            <span>
+              <strong>Account Created:</strong> {successNotice}
+            </span>
+            {onDismissSuccessNotice && (
+              <button
+                type="button"
+                className="cif-role-banner-btn"
+                onClick={onDismissSuccessNotice}
+              >
+                Dismiss
+              </button>
+            )}
+          </div>
+        )}
         {apiError && (
           <div className="cif-role-banner cif-role-banner-public" role="alert">
             <span>
@@ -490,6 +519,14 @@ export function Layout({
         <main className={`cif-content ${isDashboard ? 'cif-content-dashboard' : ''}`}>
           {children}
         </main>
+
+        <footer className="cif-app-footer" aria-label="KARANBODH Platform Footer">
+          <span className="cif-app-footer-brand">KARANBODH</span>
+          <span className="cif-app-footer-sep" aria-hidden="true">·</span>
+          <span>CIF — Causal Intelligence Framework</span>
+          <span className="cif-app-footer-sep" aria-hidden="true">·</span>
+          <span>Decision Science Platform</span>
+        </footer>
       </div>
     </div>
   );

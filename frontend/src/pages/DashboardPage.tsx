@@ -326,17 +326,14 @@ export function DashboardPage({
         <div className="cif-hero-minimal-grid">
           <div className="cif-hero-copy">
             <div className="cif-hero-kicker">
-              <span>CIF</span>
-              <span className="cif-hero-kicker-sep" aria-hidden="true">
-                /
-              </span>
-              <span>Causal Observatory</span>
+              <span>Decision Science Platform</span>
               <span className="cif-hero-kicker-sep" aria-hidden="true">
                 /
               </span>
               <span>{selectedDomain}</span>
             </div>
-            <h2>Causal Intelligence Framework</h2>
+            <h2>KARANBODH</h2>
+            <p className="cif-hero-framework">CIF — Causal Intelligence Framework</p>
             <p className="cif-hero-tagline">
               Beyond prediction. Towards understanding causes, interventions and reliable decisions.
             </p>
@@ -412,6 +409,19 @@ export function DashboardPage({
                 </>
               )}
             </div>
+
+            {!auth?.authenticated && auth?.public_registration_enabled !== false && (
+              <div className="cif-hero-register-cta">
+                <span>New to KARANBODH?</span>
+                <button
+                  type="button"
+                  className="cif-hero-register-link"
+                  onClick={() => onNavigate('signup')}
+                >
+                  Create your account
+                </button>
+              </div>
+            )}
           </div>
 
           <div
@@ -429,8 +439,8 @@ export function DashboardPage({
             </div>
             <div className="cif-hero-constellation-caption">
               {activeWorkspaceCount > 0
-                ? `Observatory · ${activeWorkspaceCount}/8 Active Workspaces`
-                : 'Observatory Standby · Awaiting Dataset'}
+                ? `KARANBODH · ${activeWorkspaceCount}/8 Active Workspaces`
+                : 'KARANBODH · Awaiting Dataset'}
             </div>
           </div>
         </div>
@@ -455,7 +465,7 @@ export function DashboardPage({
         <div className="cif-workspaces-inner">
           <header className="cif-workspaces-header">
             <div>
-              <div className="cif-band-eyebrow">Causal Observatory · Modules 01–08</div>
+              <div className="cif-band-eyebrow">KARANBODH · CIF Modules 01–08</div>
               <h3 className="cif-workspaces-title">Eight Capability Workspaces</h3>
             </div>
             <p className="cif-workspaces-subtitle">

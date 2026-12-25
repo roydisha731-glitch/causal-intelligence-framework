@@ -82,7 +82,7 @@ export function ForgotPasswordPage({
     <section className="cif-page cif-auth-page" aria-labelledby="cif-recovery-heading">
       <div className="cif-auth-card">
         <div className="cif-auth-card-head">
-          <span className="cif-eyebrow">Account Recovery · Single-Use Reset Link</span>
+          <span className="cif-eyebrow">KARANBODH · Account Recovery · Single-Use Reset Link</span>
           <h2 id="cif-recovery-heading">
             <KeyRound size={20} aria-hidden="true" /> Reset Your Password
           </h2>

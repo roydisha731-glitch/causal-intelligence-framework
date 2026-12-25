@@ -70,8 +70,8 @@ export function AuthModal({
           <div className="cif-auth-modal-title-group">
             <ShieldCheck size={18} aria-hidden="true" />
             <div>
-              <h2 id="cif-auth-modal-title">CIF Observatory Sign In</h2>
-              <p>Sign in with your email and password (Users, Academic Reviewers, and Admins)</p>
+              <h2 id="cif-auth-modal-title">KARANBODH Sign In</h2>
+              <p>CIF — Causal Intelligence Framework · Sign in with your email and password (Users, Academic Reviewers, and Admins)</p>
             </div>
           </div>
           <button
@@ -130,16 +130,19 @@ export function AuthModal({
           {(onOpenSignUp || onOpenForgotPassword) && (
             <div className="cif-auth-modal-links">
               {onOpenSignUp && (
-                <button
-                  type="button"
-                  className="cif-link-btn"
-                  onClick={() => {
-                    onClose();
-                    onOpenSignUp();
-                  }}
-                >
-                  Create a free workspace
-                </button>
+                <div className="cif-auth-signup-callout">
+                  <span>New to KARANBODH?</span>
+                  <button
+                    type="button"
+                    className="cif-link-btn cif-link-btn-strong"
+                    onClick={() => {
+                      onClose();
+                      onOpenSignUp();
+                    }}
+                  >
+                    Create Account / Sign Up
+                  </button>
+                </div>
               )}
               {onOpenForgotPassword && (
                 <button

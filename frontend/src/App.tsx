@@ -228,22 +228,32 @@ function classifyBackendError(
   };
 }
 
+function getInitialPageFromLocation(): NavPageId {
+  if (typeof window === 'undefined') return 'dashboard';
+  const normalized = window.location.pathname.replace(/\/+$/, '').toLowerCase();
+  if (normalized === '/signup' || normalized === '/register') return 'signup';
+  if (normalized === '/forgot-password' || normalized === '/reset-password') return 'forgot_password';
+  return 'dashboard';
+}
+
 export interface AppProps {
   initialSkipWelcome?: boolean;
 }
 
 export function App({ initialSkipWelcome = false }: AppProps = {}) {
+  const initialRoutePage = getInitialPageFromLocation();
+  const skipSplash = initialSkipWelcome || initialRoutePage !== 'dashboard';
   const [showWelcome, setShowWelcome] = useState<boolean>(() =>
-    initialSkipWelcome ? false : shouldShowWelcomeInitially()
+    skipSplash ? false : shouldShowWelcomeInitially()
   );
   const [logoMode, setLogoMode] = useState<'splash' | 'docked'>(() =>
-    (initialSkipWelcome ? false : shouldShowWelcomeInitially()) ? 'splash' : 'docked'
+    (skipSplash ? false : shouldShowWelcomeInitially()) ? 'splash' : 'docked'
   );
   const [splashStepIndex, setSplashStepIndex] = useState<number>(0);
   const [reducedMotion, setReducedMotion] = useState<boolean>(() => detectReducedMotion());
   const [welcomeReplayKey, setWelcomeReplayKey] = useState<number>(0);
 
-  const [activePage, setActivePage] = useState<NavPageId>('dashboard');
+  const [activePage, setActivePage] = useState<NavPageId>(initialRoutePage);
   const [discoveryTab, setDiscoveryTab] = useState<string>('discovery');
   const [effectTab, setEffectTab] = useState<string>('estimation');
   const [explainTab, setExplainTab] = useState<string>('explainability');
@@ -301,6 +311,7 @@ export function App({ initialSkipWelcome = false }: AppProps = {}) {
 
   const [apiError, setApiError] = useState<string | null>(null);
   const [apiErrorKind, setApiErrorKind] = useState<ApiErrorKind | null>(null);
+  const [successNotice, setSuccessNotice] = useState<string | null>(null);
 
   useEffect(() => {
     if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
@@ -720,6 +731,8 @@ export function App({ initialSkipWelcome = false }: AppProps = {}) {
         auth={auth}
         apiError={apiError}
         apiErrorKind={apiErrorKind}
+        successNotice={successNotice}
+        onDismissSuccessNotice={() => setSuccessNotice(null)}
         onRetryConnection={() => {
           void loadBackendData();
         }}
@@ -775,7 +788,7 @@ export function App({ initialSkipWelcome = false }: AppProps = {}) {
         <Suspense
           fallback={
             <div className="cif-card" role="status" aria-live="polite" style={{ margin: '1rem 0' }}>
-              Loading CIF workspace module…
+              Loading KARANBODH workspace module…
             </div>
           }
         >
@@ -1087,6 +1100,9 @@ export function App({ initialSkipWelcome = false }: AppProps = {}) {
             onRegistered={(nextAuth) => {
               setAuth(nextAuth);
               cifApi.setCsrfToken(nextAuth.csrf_token);
+              setSuccessNotice(
+                `Welcome to KARANBODH, ${nextAuth.full_name || nextAuth.email || 'researcher'}. Your account is active immediately—you can use your private workspace now or sign in anytime with your email and password.`
+              );
               handleNavigate('dashboard');
               void loadBackendData();
             }}

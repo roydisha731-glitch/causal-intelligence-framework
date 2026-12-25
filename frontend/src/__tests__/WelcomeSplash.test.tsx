@@ -15,7 +15,9 @@ describe('Cinematic CIF WelcomeSplash', () => {
     render(<WelcomeSplash onComplete={onComplete} />);
 
     expect(screen.getByRole('dialog', { name: /Causal Intelligence Framework Welcome/i })).toBeInTheDocument();
-    expect(screen.getByText('Causal Intelligence Framework')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'KARANBODH' })).toBeInTheDocument();
+    expect(screen.getByText('CIF — Causal Intelligence Framework')).toBeInTheDocument();
+    expect(screen.getByText('Decision Science Platform')).toBeInTheDocument();
     expect(screen.getByText('Beyond prediction. Towards causality.')).toBeInTheDocument();
     expect(screen.getByRole('progressbar', { name: /Welcome sequence progress/i })).toBeInTheDocument();
 

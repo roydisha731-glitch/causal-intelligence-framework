@@ -103,18 +103,21 @@ describe('Unified Authentication, CSRF, Admin Governance & Role-Aware UI', () =>
 
     const onAuthenticated = vi.fn();
     const onClose = vi.fn();
+    const onOpenSignUp = vi.fn();
+    const onOpenForgotPassword = vi.fn();
     render(
       <AuthModal
         open
         onClose={onClose}
         onAuthenticated={onAuthenticated}
-        onOpenSignUp={vi.fn()}
-        onOpenForgotPassword={vi.fn()}
+        onOpenSignUp={onOpenSignUp}
+        onOpenForgotPassword={onOpenForgotPassword}
       />
     );
 
     expect(screen.queryByRole('tab', { name: /Reviewer Access Code/i })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Create a free workspace/i })).toBeInTheDocument();
+    expect(screen.getByText(/New to KARANBODH\?/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Create Account \/ Sign Up/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Forgot password\?/i })).toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText(/Email Address/i), {
@@ -347,6 +350,7 @@ describe('Unified Authentication, CSRF, Admin Governance & Role-Aware UI', () =>
     expect(screen.getAllByRole('button', { name: /Sign In/i }).length).toBeGreaterThanOrEqual(1);
     layoutRes.unmount();
 
+    const onNavigate = vi.fn();
     const dashRes = render(
       <DashboardPage
         auth={publicAuth}
@@ -371,11 +375,16 @@ describe('Unified Authentication, CSRF, Admin Governance & Role-Aware UI', () =>
         monitoringAlerts={[]}
         monitoringEvents={[]}
         selectedDomain="healthcare"
-        onNavigate={vi.fn()}
+        onNavigate={onNavigate}
       />
     );
     expect(screen.getByRole('button', { name: /Create Free Workspace/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Sign In/i })).toBeInTheDocument();
+    expect(screen.getByText(/New to KARANBODH\?/i)).toBeInTheDocument();
+    const createAccountCta = screen.getByRole('button', { name: /Create your account/i });
+    expect(createAccountCta).toBeInTheDocument();
+    fireEvent.click(createAccountCta);
+    expect(onNavigate).toHaveBeenCalledWith('signup');
     expect(screen.getByTestId('hero-cif-logo')).toBeInTheDocument();
     dashRes.unmount();
   });
@@ -447,6 +456,7 @@ describe('Unified Authentication, CSRF, Admin Governance & Role-Aware UI', () =>
       />
     );
     expect(screen.queryByRole('button', { name: /Create Free Workspace/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Create your account/i })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Explore Workspaces/i })).toBeInTheDocument();
     expect(screen.getByTestId('hero-cif-logo')).toBeInTheDocument();
     dashRes.unmount();
@@ -454,7 +464,7 @@ describe('Unified Authentication, CSRF, Admin Governance & Role-Aware UI', () =>
     const modalRes = render(
       <AuthModal open onClose={vi.fn()} onAuthenticated={vi.fn()} onOpenSignUp={undefined} />
     );
-    expect(screen.queryByRole('button', { name: /Create a free workspace/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Create Account \/ Sign Up/i })).not.toBeInTheDocument();
     modalRes.unmount();
 
     const signupRes = render(

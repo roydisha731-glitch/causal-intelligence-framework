@@ -177,7 +177,8 @@ describe('CIF Unified Platform App', () => {
 
     // 1. Full-screen burgundy hero
     const welcome = screen.getByRole('region', { name: /Causal Intelligence Framework Welcome/i });
-    expect(screen.getByRole('heading', { name: 'Causal Intelligence Framework' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: 'KARANBODH' })).toBeInTheDocument();
+    expect(within(welcome).getByText('CIF — Causal Intelligence Framework')).toBeInTheDocument();
     expect(
       screen.getByText(/Beyond prediction\. Towards understanding causes, interventions and reliable decisions\./i)
     ).toBeInTheDocument();
@@ -615,5 +616,137 @@ describe('CIF Unified Platform App', () => {
     });
     expect(screen.getByText(/currently waking up or temporarily unreachable/i)).toBeInTheDocument();
     expect(screen.getAllByText('Backend Offline').length).toBeGreaterThan(0);
+  });
+
+  it('displays KARANBODH as primary product name with CIF — Causal Intelligence Framework subheading and Decision Science Platform tagline while preserving the animated CIF logo', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    // Splash screen displays KARANBODH as prominent heading, CIF technical subheading, and tagline
+    const splashDialog = screen.getByRole('dialog', { name: /Causal Intelligence Framework Welcome/i });
+    expect(within(splashDialog).getByRole('heading', { level: 1, name: 'KARANBODH' })).toBeInTheDocument();
+    expect(within(splashDialog).getByText('CIF — Causal Intelligence Framework')).toBeInTheDocument();
+    expect(within(splashDialog).getByText('Decision Science Platform')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /Skip welcome animation/i }));
+
+    // Dashboard hero, header, nav drawer, and footer consistently show KARANBODH
+    await waitFor(() => {
+      expect(screen.getAllByText(/KARANBODH/).length).toBeGreaterThanOrEqual(5);
+    });
+    expect(screen.getByRole('heading', { level: 2, name: 'KARANBODH' })).toBeInTheDocument();
+    expect(screen.getByRole('contentinfo', { name: /KARANBODH Platform Footer/i })).toHaveTextContent(
+      /KARANBODH.*CIF — Causal Intelligence Framework.*Decision Science Platform/i
+    );
+    expect(screen.getByTestId('hero-cif-logo').querySelector('[data-cif-animated-logo="true"]')).not.toBeNull();
+  });
+
+  it('opens SignUpPage directly on /signup without welcome splash and shows Account Created banner after registration', async () => {
+    window.history.replaceState({}, '', '/signup');
+    const fetchWithAuth = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const jsonResponse = (body: unknown, status = 200) =>
+        new Response(JSON.stringify(body), {
+          status,
+          headers: { 'Content-Type': 'application/json' },
+        });
+
+      if (url.endsWith('/api/v1/auth/me')) {
+        return jsonResponse({
+          authenticated: false,
+          role: 'public_viewer',
+          auth_mode: 'rbac',
+          public_registration_enabled: true,
+          user_id: null,
+          username: null,
+          expires_at: null,
+          csrf_token: null,
+          capabilities: {
+            can_upload_datasets: false,
+            can_delete_own_artifacts: false,
+            can_clone_public_samples: false,
+            can_manage_configs: false,
+            can_train_models: false,
+            can_run_demos: false,
+            can_run_full_analyses: false,
+            can_publish_artifacts: false,
+            can_manage_users: false,
+            can_view_audit_logs: false,
+            can_submit_monitoring_feedback: false,
+            can_manage_own_account: false,
+            is_sandboxed: false,
+            has_private_workspace: false,
+            workspace_scope: 'public',
+          },
+        });
+      }
+      if (url.endsWith('/api/v1/auth/register') && init?.method === 'POST') {
+        return jsonResponse(
+          {
+            authenticated: true,
+            role: 'user',
+            auth_mode: 'rbac',
+            public_registration_enabled: true,
+            user_id: 'usr-new-01',
+            username: 'new.researcher@lab.org',
+            full_name: 'Dr. New Researcher',
+            email: 'new.researcher@lab.org',
+            email_verified: true,
+            expires_at: '2026-12-30T00:00:00Z',
+            csrf_token: 'csrf-new-01',
+            capabilities: {
+              can_upload_datasets: true,
+              can_delete_own_artifacts: true,
+              can_clone_public_samples: true,
+              can_manage_configs: true,
+              can_train_models: true,
+              can_run_demos: true,
+              can_run_full_analyses: true,
+              can_publish_artifacts: false,
+              can_manage_users: false,
+              can_view_audit_logs: false,
+              can_submit_monitoring_feedback: true,
+              can_manage_own_account: true,
+              is_sandboxed: false,
+              has_private_workspace: true,
+              workspace_scope: 'personal',
+            },
+          },
+          201
+        );
+      }
+      if (url.endsWith('/api/v1/health')) return jsonResponse(mockHealth);
+      if (url.endsWith('/api/v1/pipeline/stages')) return jsonResponse(mockStages);
+      if (url.endsWith('/api/v1/pipeline/modules')) return jsonResponse(mockModules);
+      if (url.endsWith('/api/v1/domains')) return jsonResponse(mockDomains);
+      return jsonResponse([], 200);
+    });
+    vi.stubGlobal('fetch', fetchWithAuth);
+
+    const user = userEvent.setup();
+    render(<App />);
+
+    // Welcome splash is skipped when navigating directly to /signup
+    expect(
+      screen.queryByRole('dialog', { name: /Causal Intelligence Framework Welcome/i })
+    ).not.toBeInTheDocument();
+    const signupRegion = await screen.findByRole('region', {
+      name: /Create Your Private KARANBODH Workspace/i,
+    });
+    expect(signupRegion).toBeInTheDocument();
+
+    await user.type(within(signupRegion).getByLabelText(/Full Name/i), 'Dr. New Researcher');
+    await user.type(within(signupRegion).getByLabelText(/Email Address/i), 'new.researcher@lab.org');
+    await user.type(within(signupRegion).getByLabelText(/Date of Birth/i), '1991-06-15');
+    await user.type(within(signupRegion).getByPlaceholderText(/At least 12 characters/i), 'StrongCausal2026!');
+    await user.type(within(signupRegion).getByPlaceholderText(/Repeat password/i), 'StrongCausal2026!');
+    await user.click(within(signupRegion).getByRole('button', { name: /^Create Account$/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText('Account Created:')).toBeInTheDocument();
+    });
+    expect(
+      screen.getByText(/Welcome to KARANBODH, Dr\. New Researcher\. Your account is active immediately/i)
+    ).toBeInTheDocument();
   });
 });

@@ -239,7 +239,9 @@ function WelcomeSplashInner({
         </div>
 
         <div className="cif-welcome-identity">
-          <h1 className="cif-welcome-title">Causal Intelligence Framework</h1>
+          <h1 className="cif-welcome-title">KARANBODH</h1>
+          <div className="cif-welcome-brand">CIF — Causal Intelligence Framework</div>
+          <p className="cif-welcome-tagline">Decision Science Platform</p>
           <p id="cif-welcome-subtitle" className="cif-welcome-subtitle">
             Beyond prediction. Towards causality.
           </p>
